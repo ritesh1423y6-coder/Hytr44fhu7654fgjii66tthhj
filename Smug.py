@@ -44,10 +44,10 @@ except Exception:
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9197645627:AAFj1G_9hGE-oNH-FwPMnVKbdcqDWxlCBxs")
 
 # Telethon Userbot API Credentials (my.telegram.org se apna daalo)
-API_ID = int(os.environ.get("API_ID", "2040"))
-API_HASH = os.environ.get("API_HASH", "b18441a1ff607e10a989891a5462e627")
+API_ID = int(os.environ.get("API_ID", "32598458"))
+API_HASH = os.environ.get("API_HASH", "80a50d56d73c6e2a6d3174c7d9edadc3")
 
-CWALLET_BOT_USERNAME = os.environ.get("CWALLET_BOT_USERNAME", "cctip_bot")
+CWALLET_BOT_USERNAME = os.environ.get("CWALLET_BOT_USERNAME", "Smugcctip_bot")
 
 MONGO_URI = os.environ.get(
     "MONGO_URI",
@@ -56,7 +56,7 @@ MONGO_URI = os.environ.get(
 DB_NAME = os.environ.get("DB_NAME", "pvp_game_bot")
 PORT = int(os.environ.get("PORT", 8080))
 
-LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", "0"))  # e.g. -1001234567890
+LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", "-1006093507724"))  # e.g. -1001234567890
 
 OWNER_IDS = [8686340235]
 DYNAMIC_ADMINS: set[int] = set(OWNER_IDS)
