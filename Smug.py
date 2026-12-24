@@ -265,7 +265,7 @@ async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> 
             return data
         return {"_status": resp.status, "data": data}
 
-    async def send_new_50_star_teddy(target_user_id: int) -> tuple[bool, str]:
+async def send_new_50_star_teddy(target_user_id: int) -> tuple[bool, str]:
     """Uses GIFT_BOT_TOKEN to fetch the new 50-star Teddy gift and send it."""
     if not GIFT_BOT_TOKEN or GIFT_BOT_TOKEN == "YAHAN_GIFT_BOT_TOKEN_DAALO":
         return False, "GIFT_BOT_TOKEN configured nahi hai."
@@ -307,7 +307,9 @@ async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> 
         if res.get("ok"):
             return True, str(gift_id)
         return False, res.get("description", "sendGift failed")
-        async def gift_bot_send_msg(chat_id: int, text: str):
+
+
+async def gift_bot_send_msg(chat_id: int, text: str):
     session = await get_http_session()
     base = f"https://api.telegram.org/bot{GIFT_BOT_TOKEN}"
     try:
@@ -318,91 +320,6 @@ async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> 
         )
     except Exception as e:
         logging.warning(f"Gift bot sendMessage failed: {e}")
-
-
-async def gift_bot_poller():
-    if not GIFT_BOT_TOKEN or GIFT_BOT_TOKEN == "YAHAN_GIFT_BOT_TOKEN_DAALO":
-        return
-
-    session = await get_http_session()
-    base = f"https://api.telegram.org/bot{GIFT_BOT_TOKEN}"
-    offset = 0
-
-    try:
-        async with session.get(f"{base}/getUpdates", params={"offset": -1, "timeout": 1}, timeout=10) as resp:
-            d = await resp.json()
-            if d.get("ok") and d.get("result"):
-                offset = d["result"][-1]["update_id"] + 1
-    except Exception:
-        pass
-
-    logging.info("Gift Bot poller started!")
-    while True:
-        try:
-            async with session.get(
-                f"{base}/getUpdates",
-                params={"offset": offset, "timeout": 25, "allowed_updates": '["message"]'},
-                timeout=35,
-            ) as resp:
-                data = await resp.json()
-                if not data.get("ok"):
-                    await asyncio.sleep(3)
-                    continue
-
-                for upd in data.get("result", []):
-                    offset = upd["update_id"] + 1
-                    msg = upd.get("message")
-                    if not msg or msg.get("chat", {}).get("type") != "private":
-                        continue
-                    text = (msg.get("text") or "").strip()
-                    if not text.startswith("/start gift_"):
-                        continue
-
-                    code = text.split("/start gift_", 1)[1].strip()
-                    if not code:
-                        continue
-
-                    from_u = msg.get("from", {})
-                    uid = from_u.get("id")
-                    uname = (from_u.get("username") or "").lstrip("@").lower()
-                    if not uid:
-                        continue
-
-                    gdoc = await pending_gifts_col.find_one({"code": code, "status": "pending"})
-                    if not gdoc:
-                        continue  # Invalid ya already claimed -> ignore
-
-                    t_id = gdoc.get("target_id")
-                    t_uname = (gdoc.get("target_username") or "").lower()
-
-                    if t_id and uid != t_id:
-                        continue  # Koi aur user -> ignore
-                    if not t_id and t_uname and uname != t_uname:
-                        continue  # Koi aur user -> ignore
-
-                    locked = await pending_gifts_col.find_one_and_update(
-                        {"code": code, "status": "pending"},
-                        {"$set": {"status": "processing", "claimed_by": uid}},
-                    )
-                    if not locked:
-                        continue
-
-                    udoc = await users_col.find_one({"user_id": uid})
-                    lang = (udoc.get("lang") if udoc else None) or "en"
-
-                    ok, info = await send_new_50_star_teddy(uid)
-                    if ok:
-                        await pending_gifts_col.update_one(
-                            {"code": code},
-                            {"$set": {"status": "claimed", "claimed_at": datetime.now(timezone.utc)}},
-                        )
-                        await gift_bot_send_msg(uid, t(lang, "gift_claimed_ok"))
-                    else:
-                        await pending_gifts_col.update_one({"code": code}, {"$set": {"status": "pending"}})
-                        await gift_bot_send_msg(uid, t(lang, "gift_claim_fail", reason=html.escape(info)))
-        except Exception as e:
-            logging.error(f"Gift Bot poller error: {e}")
-            await asyncio.sleep(3)
 
 
 # ==============================================================================
