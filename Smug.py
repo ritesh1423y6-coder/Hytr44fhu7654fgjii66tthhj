@@ -43,7 +43,7 @@ except Exception:
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9197645627:AAFj1G_9hGE-oNH-FwPMnVKbdcqDWxlCBxs")
 
-# Telethon Userbot API Credentials (my.telegram.org se apna daalo)
+# Telethon Userbot API Credentials
 API_ID = int(os.environ.get("API_ID", "32598458"))
 API_HASH = os.environ.get("API_HASH", "80a50d56d73c6e2a6d3174c7d9edadc3")
 
@@ -56,7 +56,7 @@ MONGO_URI = os.environ.get(
 DB_NAME = os.environ.get("DB_NAME", "pvp_game_bot")
 PORT = int(os.environ.get("PORT", 8080))
 
-LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", "-1006093507724"))  # e.g. -1001234567890
+LOG_CHANNEL_ID = int(os.environ.get("LOG_CHANNEL_ID", "-1006093507724"))
 
 OWNER_IDS = [8686340235]
 DYNAMIC_ADMINS: set[int] = set(OWNER_IDS)
@@ -132,6 +132,7 @@ PENDING_SETUPS = {}
 USERBOT_CLIENT: Optional[TelegramClient] = None
 USERBOT_INFO = {"id": None, "username": None}
 MAIN_BOT = None
+HTTP_SESSION: Optional[aiohttp.ClientSession] = None
 STATS_TEMPLATE_CACHE: Optional[bytes] = None
 LOG_QUEUE: asyncio.Queue[str] = asyncio.Queue(maxsize=1000)
 
@@ -140,9 +141,25 @@ def is_admin(user_id: int) -> bool:
     return user_id in OWNER_IDS or user_id in DYNAMIC_ADMINS
 
 
+def is_allowed_chat(chat) -> bool:
+    """Only allow private chats and the configured GROUP_ID."""
+    if not chat:
+        return False
+    if chat.type == "private":
+        return True
+    return chat.id == GROUP_ID
+
+
 # ==============================================================================
-# 3. XROCKET PAY API v1 HELPERS
+# 3. XROCKET PAY API v1 HELPERS (SHARED SESSION FOR SPEED)
 # ==============================================================================
+
+async def get_http_session() -> aiohttp.ClientSession:
+    global HTTP_SESSION
+    if HTTP_SESSION is None or HTTP_SESSION.closed:
+        HTTP_SESSION = aiohttp.ClientSession()
+    return HTTP_SESSION
+
 
 async def xrocket_create_invoice(amount: float, description: str = f"Pay for {APP_NAME}") -> dict:
     url = f"{XROCKET_BASE_URL}/invoices"
@@ -157,66 +174,52 @@ async def xrocket_create_invoice(amount: float, description: str = f"Pay for {AP
         "payCurrencies": [XROCKET_CURRENCY],
         "description": description,
     }
-    async with aiohttp.ClientSession() as session:
-        async with session.post(url, json=payload, headers=headers, timeout=15) as resp:
-            try:
-                data = await resp.json()
-            except Exception:
-                data = {"message": await resp.text()}
-            if isinstance(data, dict):
-                data["_status"] = resp.status
-                return data
-            return {"_status": resp.status, "data": data}
+    session = await get_http_session()
+    async with session.post(url, json=payload, headers=headers, timeout=15) as resp:
+        try:
+            data = await resp.json()
+        except Exception:
+            data = {"message": await resp.text()}
+        if isinstance(data, dict):
+            data["_status"] = resp.status
+            return data
+        return {"_status": resp.status, "data": data}
 
 
-async def xrocket_get_invoice(invoice_id: str, session: Optional[aiohttp.ClientSession] = None) -> dict:
+async def xrocket_get_invoice(invoice_id: str) -> dict:
     url = f"{XROCKET_BASE_URL}/invoice"
     headers = {
         "Authorization": f"Bearer {XROCKET_API_KEY}",
         "Accept": "application/json",
     }
-    params = {"invoiceId": invoice_id}
-    own = session is None
-    if own:
-        session = aiohttp.ClientSession()
-    try:
-        async with session.get(url, headers=headers, params=params, timeout=10) as resp:
-            try:
-                data = await resp.json()
-            except Exception:
-                data = {"message": await resp.text()}
-            if isinstance(data, dict):
-                data["_status"] = resp.status
-                return data
-            return {"_status": resp.status, "data": data}
-    finally:
-        if own:
-            await session.close()
+    session = await get_http_session()
+    async with session.get(url, headers=headers, params={"invoiceId": invoice_id}, timeout=10) as resp:
+        try:
+            data = await resp.json()
+        except Exception:
+            data = {"message": await resp.text()}
+        if isinstance(data, dict):
+            data["_status"] = resp.status
+            return data
+        return {"_status": resp.status, "data": data}
 
 
-async def xrocket_get_invoice_payments(invoice_id: str, session: Optional[aiohttp.ClientSession] = None) -> dict:
+async def xrocket_get_invoice_payments(invoice_id: str) -> dict:
     url = f"{XROCKET_BASE_URL}/invoice/payments"
     headers = {
         "Authorization": f"Bearer {XROCKET_API_KEY}",
         "Accept": "application/json",
     }
-    params = {"invoiceId": invoice_id}
-    own = session is None
-    if own:
-        session = aiohttp.ClientSession()
-    try:
-        async with session.get(url, headers=headers, params=params, timeout=10) as resp:
-            try:
-                data = await resp.json()
-            except Exception:
-                data = {"message": await resp.text()}
-            if isinstance(data, dict):
-                data["_status"] = resp.status
-                return data
-            return {"_status": resp.status, "data": data}
-    finally:
-        if own:
-            await session.close()
+    session = await get_http_session()
+    async with session.get(url, headers=headers, params={"invoiceId": invoice_id}, timeout=10) as resp:
+        try:
+            data = await resp.json()
+        except Exception:
+            data = {"message": await resp.text()}
+        if isinstance(data, dict):
+            data["_status"] = resp.status
+            return data
+        return {"_status": resp.status, "data": data}
 
 
 async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> dict:
@@ -234,20 +237,20 @@ async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> 
         "amount": str(amount),
         "description": f"{APP_NAME} Withdraw",
     }
-    async with aiohttp.ClientSession() as session:
-        async with session.post(url, json=payload, headers=headers, timeout=15) as resp:
-            try:
-                data = await resp.json()
-            except Exception:
-                data = {"message": await resp.text()}
-            if isinstance(data, dict):
-                data["_status"] = resp.status
-                return data
-            return {"_status": resp.status, "data": data}
+    session = await get_http_session()
+    async with session.post(url, json=payload, headers=headers, timeout=15) as resp:
+        try:
+            data = await resp.json()
+        except Exception:
+            data = {"message": await resp.text()}
+        if isinstance(data, dict):
+            data["_status"] = resp.status
+            return data
+        return {"_status": resp.status, "data": data}
 
 
 # ==============================================================================
-# 4. HELPER FUNCTIONS & NON-BLOCKING LOG HELPER
+# 4. HELPER FUNCTIONS & STYLISH PRIVACY-SAFE LOG HELPER
 # ==============================================================================
 
 def pe(key: str) -> str:
@@ -261,15 +264,25 @@ def mention_html(user_id: int, name: str) -> str:
     return f'<a href="tg://user?id={user_id}">{html.escape(name or "Player")}</a>'
 
 
-def enqueue_log(text: str) -> None:
-    """Non-blocking log helper: queues logs without slowing down bot handlers."""
+def safe_log_name(name: str) -> str:
+    """Plain text name only — no profile link, no @username, no ID."""
+    clean = (name or "Player").replace("@", "").strip()
+    return html.escape(clean or "Player")
+
+
+def enqueue_log(title: str, lines: list[str], icon: str = "megaph") -> None:
+    """Stylish, non-blocking, privacy-safe log helper."""
     if not LOG_CHANNEL_ID:
         return
-    entry = f"{pe('megaph')} <b>LOG</b>\n{text}"
+    body = "\n".join(f"┃ {line}" for line in lines)
+    entry = (
+        f"╭─── {pe(icon)} <b>{html.escape(title)}</b> ───\n"
+        f"{body}\n"
+        f"╰────────────────────"
+    )
     try:
         LOG_QUEUE.put_nowait(entry)
     except asyncio.QueueFull:
-        logging.warning("Log queue full; dropping oldest log entry to protect bot load.")
         try:
             LOG_QUEUE.get_nowait()
             LOG_QUEUE.put_nowait(entry)
@@ -277,8 +290,21 @@ def enqueue_log(text: str) -> None:
             pass
 
 
+def log_game_result(game_name: str, game_key: str, winner_name: str, loser_name: str, bet: float, payout: float, score_text: str) -> None:
+    """Dedicated stylish game-win log (plain names only, no profile links)."""
+    enqueue_log(
+        f"{game_name} Match Result",
+        [
+            f"{pe('trophy')} <b>Winner:</b> <b>{safe_log_name(winner_name)}</b>",
+            f"{pe('user')} <b>Opponent:</b> {safe_log_name(loser_name)}",
+            f"{pe('stats')} <b>Score:</b> <code>{score_text}</code>",
+            f"{pe('wallet')} <b>Bet:</b> <code>${bet:,.2f}</code>  •  <b>Won:</b> <code>+${payout:,.2f}</code>",
+        ],
+        icon=game_key,
+    )
+
+
 async def log_worker(bot) -> None:
-    """Background worker that drains LOG_QUEUE with pacing and RetryAfter handling."""
     while True:
         entry = await LOG_QUEUE.get()
         try:
@@ -404,7 +430,6 @@ def render_profile_card(
     W, H = bg.size
     draw = ImageDraw.Draw(bg)
 
-    # 1. Circular Avatar inside Left Ring
     cx = int(W * 0.192)
     cy = int(H * 0.408)
     diam = int(H * 0.272)
@@ -434,7 +459,6 @@ def render_profile_card(
     ImageDraw.Draw(mask).ellipse((0, 0, diam - 1, diam - 1), fill=255)
     bg.paste(av, (cx - diam // 2, cy - diam // 2), mask)
 
-    # 2. Name & Username inside Nameplate Box
     clean_name = re.sub(r"[^\x20-\x7E\u0400-\u04FF]", "", full_name or "").strip() or "Player"
     max_name_w = int(W * 0.195)
     f_name, disp_name = _fit_text(draw, clean_name, max_name_w, int(H * 0.036), min_size=14, bold=True)
@@ -447,23 +471,21 @@ def render_profile_card(
     else:
         draw.text((cx, int(H * 0.625)), disp_name, font=f_name, fill=(255, 255, 255, 255), anchor="mm")
 
-    # 3. Member Since Date (beside calendar icon)
     f_date = _load_font(int(H * 0.030), bold=True)
     draw.text((int(W * 0.180), int(H * 0.816)), member_since, font=f_date, fill=(240, 244, 255, 255), anchor="lm")
 
-    # 4. Six Stat Card Values
     col1_x = int(W * 0.385)
     col2_x = int(W * 0.700)
     val_size = int(H * 0.062)
     max_val_w = int(W * 0.235)
 
     stats_layout = [
-        (col1_x, int(H * 0.328), f"{total_wins:,}",           (255, 216, 102, 255)),  # TOTAL WINS (Gold)
-        (col2_x, int(H * 0.328), f"${total_wagered:,.2f}",    (92, 225, 230, 255)),   # TOTAL WAGERED (Cyan)
-        (col1_x, int(H * 0.558), f"{total_games:,}",          (82, 242, 155, 255)),   # TOTAL GAMES PLAYED (Emerald)
-        (col2_x, int(H * 0.546), f"{win_rate:.2f}%",          (255, 169, 77, 255)),   # WIN RATE (Amber)
-        (col1_x, int(H * 0.788), f"${biggest_win:,.2f}",      (255, 107, 157, 255)),  # BIGGEST WIN (Magenta)
-        (col2_x, int(H * 0.788), fav_game,                    (183, 132, 255, 255)),  # FAVORITE GAME (Violet)
+        (col1_x, int(H * 0.328), f"{total_wins:,}",           (255, 216, 102, 255)),
+        (col2_x, int(H * 0.328), f"${total_wagered:,.2f}",    (92, 225, 230, 255)),
+        (col1_x, int(H * 0.558), f"{total_games:,}",          (82, 242, 155, 255)),
+        (col2_x, int(H * 0.546), f"{win_rate:.2f}%",          (255, 169, 77, 255)),
+        (col1_x, int(H * 0.788), f"${biggest_win:,.2f}",      (255, 107, 157, 255)),
+        (col2_x, int(H * 0.788), fav_game,                    (183, 132, 255, 255)),
     ]
 
     for x, y, val_text, color in stats_layout:
@@ -471,7 +493,6 @@ def render_profile_card(
         draw.text((x + 2, y + 2), txt, font=f_val, fill=(0, 0, 0, 140), anchor="lm")
         draw.text((x, y), txt, font=f_val, fill=color, anchor="lm")
 
-    # 5. Sleek Progress Bar under WIN RATE
     bar_x1 = col2_x
     bar_x2 = int(W * 0.925)
     bar_y1 = int(H * 0.594)
@@ -506,13 +527,15 @@ TEXTS = {
         "start_msg": (
             f"{pe('welcome')} <b>Smug Games — PvP Bot</b>\n\n"
             f"Play real-time <b>1v1 PvP Games</b> and win <b>{PAYOUT_MULTIPLIER}x</b> on every victory!\n\n"
-            f"{pe('dice')} <b>Available Games (with or without /):</b>\n"
+            f"{pe('dice')} <b>Available Games (type <code>/games</code> for list):</b>\n"
             f"• {pe('dice')} <code>/dice amount</code> — Dice\n"
             f"• {pe('dart')} <code>/dart amount</code> — Darts\n"
-            f"• {pe('bask')} <code>/bask amount</code> — Basketball (Stuck/Miss = 0, Basket = 1)\n"
-            f"• {pe('football')} <code>/football amount</code> — Football (Post/Miss = 0, Goal = 1)\n"
+            f"• {pe('bask')} <code>/bask amount</code> — Basketball\n"
+            f"• {pe('football')} <code>/football amount</code> — Football\n"
             f"• {pe('bowl')} <code>/bowl amount</code> — Bowling\n\n"
-            f"{pe('fire')} <b>Wallet & Profile Commands:</b>\n"
+            f"{pe('fire')} <b>Wallet & Commands:</b>\n"
+            f"• <code>/games</code> — List all games\n"
+            f"• <code>/cancel</code> — Cancel your waiting match & refund\n"
             f"• <code>/profile</code> / <code>stats</code> / <code>me</code> — Player Profile Card\n"
             f"• <code>/deposit</code> or <code>dep</code> — Auto Deposit (xRocket / CWallet)\n"
             f"• <code>/withdraw</code> or <code>withdraw</code> — Auto Withdraw (Min: {MIN_WITHDRAW} {XROCKET_CURRENCY})\n"
@@ -521,6 +544,22 @@ TEXTS = {
             f"{pe('wallet')} <b>Your Balance:</b> <code>{{balance}}</code> {XROCKET_CURRENCY}\n"
             f"{pe('lock')} <b>Withdraw Status:</b> {{lock_status}}"
         ),
+        "games_list": (
+            f"{pe('welcome')} <b>Available PvP Games</b>\n\n"
+            f"• {pe('dice')} <b>Dice</b> — <code>/dice amount</code> (1–6 points)\n"
+            f"• {pe('dart')} <b>Darts</b> — <code>/dart amount</code> (1–6 points)\n"
+            f"• {pe('bask')} <b>Basketball</b> — <code>/bask amount</code> (Miss = 0, Basket = 1)\n"
+            f"• {pe('football')} <b>Football</b> — <code>/football amount</code> (Miss = 0, Goal = 1)\n"
+            f"• {pe('bowl')} <b>Bowling</b> — <code>/bowl amount</code> (1–6 pins)\n\n"
+            f"{pe('fire')} <b>Quick Format:</b> <code>/dice 10 2d3w</code> (2 rolls, first to 3 wins) | Add <code>c</code> for Crazy Mode!\n"
+            f"{pe('trophy')} <b>Win Payout:</b> <b>{PAYOUT_MULTIPLIER}x</b> your bet"
+        ),
+        "play_in_group_only": (
+            f"{pe('group')} <b>Games can only be played in our official group!</b>\n\n"
+            "Join the group below and send your game command there."
+        ),
+        "no_waiting_match": f"{pe('cross')} You don't have any waiting match to cancel.",
+        "cancelled_all": f"{pe('check')} Cancelled <b>{{count}}</b> waiting match(es) and refunded <code>{{refund}}</code> {XROCKET_CURRENCY}.",
         "unlocked": "Unlocked",
         "locked": "Locked",
         # --- Deposit Flow ---
@@ -593,6 +632,7 @@ TEXTS = {
         "btn_1_roll": "1 Roll",
         "btn_2_rolls": "2 Rolls",
         "btn_3_rolls": "3 Rolls",
+        "btn_restart": "Restart Match",
         "choose_mode": (
             "{emoji} <b>{game_name} — Select Mode</b>\n"
             f"{pe('wallet')} <b>Bet:</b> <code>{{bet}}</code>\n\n"
@@ -632,6 +672,8 @@ TEXTS = {
             f"{pe('point')} <b>Both players send {{raw_emoji}} ({{rolls}}x) now!</b>\n"
             f"{pe('clock')} Auto-roll after <b>5 minutes</b> if inactive."
         ),
+        "roll_remaining": f"{pe('point')} {{mention}}, you have <b>{{rem}}</b> more roll(s) left! Send {{raw_emoji}} now.",
+        "extra_roll_wait": f"{pe('clock')} {{mention}}, please wait! You already finished your rolls — let {{opp_mention}} roll.",
         "your_turn_roll": f"{pe('point')} {{mention}}, it's your turn! Send {{raw_emoji}} (<b>{{rem}}x</b>) to roll.",
         "round_draw": f"{pe('draw')} <b>Draw! Roll again.</b>",
         "round_win_line": f"{pe('fire')} <b>{{winner}}</b> wins the round!",
@@ -680,13 +722,15 @@ TEXTS = {
         "start_msg": (
             f"{pe('welcome')} <b>Smug Games — PvP Bot</b>\n\n"
             f"Играйте в <b>1v1 PvP игры</b> и выигрывайте <b>{PAYOUT_MULTIPLIER}x</b>!\n\n"
-            f"{pe('dice')} <b>Игры (с / или без /):</b>\n"
+            f"{pe('dice')} <b>Игры (напишите <code>/games</code> для списка):</b>\n"
             f"• {pe('dice')} <code>/dice сумма</code> — Кубик\n"
             f"• {pe('dart')} <code>/dart сумма</code> — Дартс\n"
-            f"• {pe('bask')} <code>/bask сумма</code> — Баскетбол (Мимо/Застрял = 0, Попал = 1)\n"
-            f"• {pe('football')} <code>/football сумма</code> — Футбол (Мимо/Штанга = 0, Гол = 1)\n"
+            f"• {pe('bask')} <code>/bask сумма</code> — Баскетбол\n"
+            f"• {pe('football')} <code>/football сумма</code> — Футбол\n"
             f"• {pe('bowl')} <code>/bowl сумма</code> — Боулинг\n\n"
-            f"{pe('fire')} <b>Кошелёк и профиль:</b>\n"
+            f"{pe('fire')} <b>Кошелёк и команды:</b>\n"
+            f"• <code>/games</code> — Список всех игр\n"
+            f"• <code>/cancel</code> — Отменить ожидающую игру и вернуть ставку\n"
             f"• <code>/profile</code> / <code>stats</code> / <code>me</code> — Карточка профиля\n"
             f"• <code>/deposit</code> или <code>депозит</code> — Авто-пополнение (xRocket / CWallet)\n"
             f"• <code>/withdraw</code> или <code>вывод</code> — Авто-вывод (Мин: {MIN_WITHDRAW} {XROCKET_CURRENCY})\n"
@@ -695,6 +739,22 @@ TEXTS = {
             f"{pe('wallet')} <b>Ваш баланс:</b> <code>{{balance}}</code> {XROCKET_CURRENCY}\n"
             f"{pe('lock')} <b>Статус вывода:</b> {{lock_status}}"
         ),
+        "games_list": (
+            f"{pe('welcome')} <b>Доступные PvP Игры</b>\n\n"
+            f"• {pe('dice')} <b>Кубик</b> — <code>/dice сумма</code> (1–6 очков)\n"
+            f"• {pe('dart')} <b>Дартс</b> — <code>/dart сумма</code> (1–6 очков)\n"
+            f"• {pe('bask')} <b>Баскетбол</b> — <code>/bask сумма</code> (Мимо = 0, Попал = 1)\n"
+            f"• {pe('football')} <b>Футбол</b> — <code>/football сумма</code> (Мимо = 0, Гол = 1)\n"
+            f"• {pe('bowl')} <b>Боулинг</b> — <code>/bowl сумма</code> (1–6 кеглей)\n\n"
+            f"{pe('fire')} <b>Быстрый формат:</b> <code>/dice 10 2d3w</code> (2 броска, до 3 побед) | Добавьте <code>c</code> для Crazy режима!\n"
+            f"{pe('trophy')} <b>Выплата за победу:</b> <b>{PAYOUT_MULTIPLIER}x</b> от ставки"
+        ),
+        "play_in_group_only": (
+            f"{pe('group')} <b>Играть можно только в нашей официальной группе!</b>\n\n"
+            "Перейдите в группу ниже и отправьте команду игры там."
+        ),
+        "no_waiting_match": f"{pe('cross')} У вас нет активных ожидающих игр для отмены.",
+        "cancelled_all": f"{pe('check')} Отменено <b>{{count}}</b> игр(ы) и возвращено <code>{{refund}}</code> {XROCKET_CURRENCY}.",
         "unlocked": "Открыт",
         "locked": "Заблокирован",
         # --- Deposit Flow ---
@@ -767,6 +827,7 @@ TEXTS = {
         "btn_1_roll": "1 Бросок",
         "btn_2_rolls": "2 Броска",
         "btn_3_rolls": "3 Броска",
+        "btn_restart": "Реванш",
         "choose_mode": (
             "{emoji} <b>{game_name} — Выберите режим</b>\n"
             f"{pe('wallet')} <b>Ставка:</b> <code>{{bet}}</code>\n\n"
@@ -806,6 +867,8 @@ TEXTS = {
             f"{pe('point')} <b>Оба игрока отправьте {{raw_emoji}} ({{rolls}}x) сейчас!</b>\n"
             f"{pe('clock')} Авто-бросок через <b>5 минут</b> при бездействии."
         ),
+        "roll_remaining": f"{pe('point')} {{mention}}, осталось ещё <b>{{rem}}</b> броск(а/ов)! Отправьте {{raw_emoji}}.",
+        "extra_roll_wait": f"{pe('clock')} {{mention}}, подождите! Вы уже сделали свои броски — дайте {{opp_mention}} бросить.",
         "your_turn_roll": f"{pe('point')} {{mention}}, ваша очередь! Отправьте {{raw_emoji}} (<b>{{rem}}x</b>), чтобы сделать бросок.",
         "round_draw": f"{pe('draw')} <b>Ничья! Бросайте снова.</b>",
         "round_win_line": f"{pe('fire')} <b>{{winner}}</b> выигрывает раунд!",
@@ -876,11 +939,13 @@ async def get_or_create_user(user_id: int, username: str = "", full_name: str = 
             "joined_at": datetime.now(timezone.utc),
         }
         await users_col.insert_one(user)
-    elif full_name:
+    elif full_name and (user.get("full_name") != full_name or user.get("username") != (username or "")):
         await users_col.update_one(
             {"user_id": user_id},
             {"$set": {"username": username or "", "full_name": full_name}},
         )
+        user["full_name"] = full_name
+        user["username"] = username or ""
     return user
 
 
@@ -978,7 +1043,6 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                 coin = m_coin.group(2).upper()
 
                 if coin == "BLK":
-                    logging.info(f"Ignored fake BLK deposit: {raw_text}")
                     return
 
                 m_usd = re.search(r"\(\s*\$?\s*(\d+(?:\.\d+)?)\s*(?:USD|USDT|\$)?\s*\)", raw_text, re.I)
@@ -1016,7 +1080,14 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                     return_document=True,
                 )
                 lang = (res.get("lang") if res else None) or "en"
-                enqueue_log(f"Deposit (CWallet {coin}): <code>+{credit_amt}</code> → User <code>{depositor_id}</code>")
+                enqueue_log(
+                    f"Deposit • CWallet ({coin})",
+                    [
+                        f"{pe('user')} <b>Player:</b> {safe_log_name(res.get('full_name', 'Player'))}",
+                        f"{pe('wallet')} <b>Amount:</b> <code>+${credit_amt:,.2f}</code>",
+                    ],
+                    icon="wallet",
+                )
                 if MAIN_BOT:
                     try:
                         await MAIN_BOT.send_message(
@@ -1139,11 +1210,11 @@ async def send_start_text(bot, chat_id: int, user_id: int):
 
 
 # ==============================================================================
-# 10. PROFILE / STATS HANDLER (/profile, /stats, /me — with or without /)
+# 10. PROFILE / STATS HANDLER
 # ==============================================================================
 
 async def handle_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     target = msg.reply_to_message.from_user if (msg.reply_to_message and msg.reply_to_message.from_user) else update.effective_user
@@ -1181,10 +1252,7 @@ async def handle_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
         fav_game = "None"
 
     joined_dt = user.get("joined_at")
-    if isinstance(joined_dt, datetime):
-        member_since = joined_dt.strftime("%b %Y")
-    else:
-        member_since = datetime.now(timezone.utc).strftime("%b %Y")
+    member_since = joined_dt.strftime("%b %Y") if isinstance(joined_dt, datetime) else datetime.now(timezone.utc).strftime("%b %Y")
 
     template_bytes = await get_stats_template()
     if not template_bytes:
@@ -1234,11 +1302,11 @@ async def handle_profile(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==============================================================================
-# 11. START, BALANCE, TIP, DEPOSIT & WITHDRAW HANDLERS
+# 11. START, GAMES LIST, CANCEL, BALANCE, TIP, DEPOSIT & WITHDRAW HANDLERS
 # ==============================================================================
 
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     if context.user_data is not None:
         context.user_data.clear()
@@ -1262,8 +1330,48 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await send_start_text(context.bot, update.effective_chat.id, u.id)
 
 
+async def handle_games_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
+        return
+    u = update.effective_user
+    user = await get_or_create_user(u.id, u.username, u.full_name)
+    lang = user.get("lang") or "en"
+    await update.message.reply_text(t(lang, "games_list"))
+
+
+async def handle_cancel_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
+        return
+    u = update.effective_user
+    user = await get_or_create_user(u.id, u.username, u.full_name)
+    lang = user.get("lang") or "en"
+
+    waiting_games = await games_col.find({"p1_id": u.id, "status": "waiting"}).to_list(length=10)
+    if not waiting_games:
+        await update.message.reply_text(t(lang, "no_waiting_match"))
+        return
+
+    total_refund = 0.0
+    cancelled_count = 0
+    for gm in waiting_games:
+        res = await games_col.find_one_and_update(
+            {"game_id": gm["game_id"], "status": "waiting"},
+            {"$set": {"status": "cancelled"}},
+        )
+        if res:
+            total_refund += float(gm["bet"])
+            cancelled_count += 1
+
+    if cancelled_count > 0:
+        total_refund = round(total_refund, 2)
+        await users_col.update_one({"user_id": u.id}, {"$inc": {"balance": total_refund}})
+        await update.message.reply_text(t(lang, "cancelled_all", count=cancelled_count, refund=total_refund))
+    else:
+        await update.message.reply_text(t(lang, "no_waiting_match"))
+
+
 async def handle_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     u = update.effective_user
     user = await get_or_create_user(u.id, u.username, u.full_name)
@@ -1275,7 +1383,7 @@ async def handle_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     u = update.effective_user
@@ -1368,21 +1476,20 @@ async def create_deposit_and_edit(bot, chat_id: int, msg_id: int, uid: int, lang
             pass
 
 
-async def credit_invoice_if_paid(bot, inv_id: str, session: Optional[aiohttp.ClientSession] = None) -> tuple[bool, Optional[dict]]:
+async def credit_invoice_if_paid(bot, inv_id: str) -> tuple[bool, Optional[dict]]:
     inv = await invoices_col.find_one({"invoice_id": inv_id, "status": "pending"})
     if not inv:
         return False, None
 
     try:
         is_paid = False
-        resp = await xrocket_get_invoice(inv_id, session=session)
+        resp = await xrocket_get_invoice(inv_id)
         if resp.get("_status") == 200:
-            status_val = str(resp.get("status", "")).lower()
-            if status_val in ("paid", "completed", "success", "succeeded"):
+            if str(resp.get("status", "")).lower() in ("paid", "completed", "success", "succeeded"):
                 is_paid = True
 
         if not is_paid:
-            pay_resp = await xrocket_get_invoice_payments(inv_id, session=session)
+            pay_resp = await xrocket_get_invoice_payments(inv_id)
             if pay_resp.get("_status") == 200:
                 items = pay_resp.get("data") or pay_resp.get("items") or pay_resp.get("payments") or []
                 if isinstance(items, list):
@@ -1408,7 +1515,14 @@ async def credit_invoice_if_paid(bot, inv_id: str, session: Optional[aiohttp.Cli
         )
         lang = (res.get("lang") if res else None) or "en"
         done_text = t(lang, "dep_success", amount=inv["amount"], balance=round(res["balance"], 2))
-        enqueue_log(f"Deposit (xRocket): <code>+{inv['amount']}</code> {XROCKET_CURRENCY} → User <code>{inv['user_id']}</code>")
+        enqueue_log(
+            "Deposit • xRocket",
+            [
+                f"{pe('user')} <b>Player:</b> {safe_log_name(res.get('full_name', 'Player'))}",
+                f"{pe('wallet')} <b>Amount:</b> <code>+${inv['amount']:,.2f}</code> {XROCKET_CURRENCY}",
+            ],
+            icon="wallet",
+        )
 
         if inv.get("msg_id") and inv.get("chat_id"):
             try:
@@ -1426,23 +1540,22 @@ async def credit_invoice_if_paid(bot, inv_id: str, session: Optional[aiohttp.Cli
 
 
 async def auto_deposit_poller(bot):
-    async with aiohttp.ClientSession() as session:
-        while True:
-            try:
-                async for inv in invoices_col.find({"status": "pending"}):
-                    age = (datetime.now(timezone.utc) - inv["created_at"].replace(tzinfo=timezone.utc)).total_seconds()
-                    if age > 2100:
-                        await invoices_col.update_one({"invoice_id": inv["invoice_id"]}, {"$set": {"status": "expired"}})
-                        continue
-                    await credit_invoice_if_paid(bot, inv["invoice_id"], session=session)
-                    await asyncio.sleep(0.15)
-            except Exception as e:
-                logging.error(f"Deposit poller error: {e}")
-            await asyncio.sleep(2)
+    while True:
+        try:
+            async for inv in invoices_col.find({"status": "pending"}):
+                age = (datetime.now(timezone.utc) - inv["created_at"].replace(tzinfo=timezone.utc)).total_seconds()
+                if age > 2100:
+                    await invoices_col.update_one({"invoice_id": inv["invoice_id"]}, {"$set": {"status": "expired"}})
+                    continue
+                await credit_invoice_if_paid(bot, inv["invoice_id"])
+                await asyncio.sleep(0.15)
+        except Exception as e:
+            logging.error(f"Deposit poller error: {e}")
+        await asyncio.sleep(2)
 
 
 async def handle_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     u = update.effective_user
@@ -1506,7 +1619,14 @@ async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, us
                     "created_at": datetime.now(timezone.utc),
                 }
             )
-            enqueue_log(f"Withdraw (CWallet): <code>-{amount}</code> {XROCKET_CURRENCY} ← User <code>{uid}</code> (@{username})")
+            enqueue_log(
+                "Withdraw • CWallet",
+                [
+                    f"{pe('user')} <b>Player:</b> {safe_log_name(updated_user.get('full_name', 'Player'))}",
+                    f"{pe('wallet')} <b>Amount:</b> <code>-${amount:,.2f}</code> {XROCKET_CURRENCY}",
+                ],
+                icon="wallet",
+            )
             await bot.edit_message_text(
                 chat_id=chat_id,
                 message_id=msg_id,
@@ -1538,7 +1658,14 @@ async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, us
     try:
         resp = await xrocket_transfer(uid, amount, transfer_id)
         if resp.get("_status") in (200, 201):
-            enqueue_log(f"Withdraw (xRocket): <code>-{amount}</code> {XROCKET_CURRENCY} ← User <code>{uid}</code> (@{username or 'N/A'})")
+            enqueue_log(
+                "Withdraw • xRocket",
+                [
+                    f"{pe('user')} <b>Player:</b> {safe_log_name(updated_user.get('full_name', 'Player'))}",
+                    f"{pe('wallet')} <b>Amount:</b> <code>-${amount:,.2f}</code> {XROCKET_CURRENCY}",
+                ],
+                icon="wallet",
+            )
             await bot.edit_message_text(
                 chat_id=chat_id,
                 message_id=msg_id,
@@ -1562,7 +1689,7 @@ async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, us
 
 
 async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     u = update.effective_user
@@ -1605,7 +1732,15 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await users_col.update_one({"user_id": u.id}, {"$inc": {"balance": -amount}})
     await users_col.update_one({"user_id": target_id}, {"$inc": {"balance": amount}})
-    enqueue_log(f"Tip: <code>{amount}</code> from <code>{u.id}</code> → <code>{target_id}</code>")
+    enqueue_log(
+        "Player Tip",
+        [
+            f"{pe('user')} <b>From:</b> {safe_log_name(u.full_name)}",
+            f"{pe('user')} <b>To:</b> {safe_log_name(recv_name)}",
+            f"{pe('wallet')} <b>Amount:</b> <code>${amount:,.2f}</code>",
+        ],
+        icon="wallet",
+    )
 
     await msg.reply_text(
         t(lang, "tip_success", sender=html.escape(u.full_name), receiver=html.escape(recv_name), amount=amount)
@@ -1613,7 +1748,7 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==============================================================================
-# 12. GAME COMMANDS (INTERACTIVE & SHORT)
+# 12. GAME COMMANDS (GROUP-ONLY, INTERACTIVE & SHORT)
 # ==============================================================================
 
 async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: float, mode: str, target_wins: int, rolls: int, edit_msg=None):
@@ -1689,12 +1824,18 @@ async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: fl
 
 
 async def handle_game_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     u = update.effective_user
     user = await get_or_create_user(u.id, u.username, u.full_name)
     lang = user.get("lang") or "en"
+
+    # If user sends a game command in DM, tell them to play in the official group
+    if update.effective_chat.type == "private":
+        kb = InlineKeyboardMarkup([[styled_btn(t(lang, "btn_group"), url=GROUP_URL, emoji_key="group", color="primary")]])
+        await msg.reply_text(t(lang, "play_in_group_only"), reply_markup=kb)
+        return
 
     parts = msg.text.strip().split()
     cmd = parts[0].lstrip("/").split("@")[0].lower()
@@ -1754,8 +1895,13 @@ async def handle_game_command(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 # ==============================================================================
-# 13. ROLLING, OPPONENT MENTION & AUTO-ROLL
+# 13. ROLLING, REMAINING ROLL REPLY, EXTRA ROLL GUARD & AUTO-ROLL
 # ==============================================================================
+
+async def delayed_resolve(bot, game_id: str, delay: float = 3.0):
+    await asyncio.sleep(delay)
+    await resolve_round_if_ready(bot, game_id)
+
 
 async def resolve_round_if_ready(bot, game_id: str):
     game = await games_col.find_one({"game_id": game_id})
@@ -1804,6 +1950,7 @@ async def resolve_round_if_ready(bot, game_id: str):
     if p1_wins >= target or p2_wins >= target:
         winner_id = game["p1_id"] if p1_wins >= target else game["p2_id"]
         winner_name = game["p1_name"] if winner_id == game["p1_id"] else game["p2_name"]
+        loser_name = game["p2_name"] if winner_id == game["p1_id"] else game["p1_name"]
         payout = round(game["bet"] * PAYOUT_MULTIPLIER, 2)
 
         await users_col.update_one({"user_id": winner_id}, {"$inc": {"balance": payout}})
@@ -1820,6 +1967,18 @@ async def resolve_round_if_ready(bot, game_id: str):
                 }
             },
         )
+
+        # Log finished game (privacy-safe: plain names only)
+        log_game_result(
+            g["en"],
+            g["key"],
+            winner_name,
+            loser_name,
+            float(game["bet"]),
+            payout,
+            f"{p1_wins} - {p2_wins}",
+        )
+
         msg_text = t(
             lang,
             "match_finished",
@@ -1837,7 +1996,10 @@ async def resolve_round_if_ready(bot, game_id: str):
             winner_name=html.escape(winner_name),
             payout=payout,
         )
-        await bot.send_message(game["chat_id"], msg_text)
+        kb = InlineKeyboardMarkup(
+            [[styled_btn(t(lang, "btn_restart"), callback_data=f"restart:{game_id}", emoji_key="fire", color="primary")]]
+        )
+        await bot.send_message(game["chat_id"], msg_text, reply_markup=kb)
         return
 
     await games_col.update_one(
@@ -1909,13 +2071,14 @@ async def auto_roll_watcher(bot, game_id: str, expected_round: int):
 
     if changed:
         await games_col.update_one({"game_id": game_id}, {"$set": {"p1_rolls": p1_rolls, "p2_rolls": p2_rolls}})
-        await asyncio.sleep(3)
-        await resolve_round_if_ready(bot, game_id)
+        asyncio.create_task(delayed_resolve(bot, game_id, 3.0))
 
 
 async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.message
     if not msg or not msg.dice or msg.forward_origin or not msg.from_user:
+        return
+    if not update.effective_chat or update.effective_chat.id != GROUP_ID:
         return
 
     emoji = msg.dice.emoji
@@ -1924,6 +2087,8 @@ async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     uid = msg.from_user.id
+    msg_dt = msg.date.replace(tzinfo=timezone.utc) if msg.date.tzinfo is None else msg.date.astimezone(timezone.utc)
+
     cursor = games_col.find(
         {
             "status": "playing",
@@ -1932,44 +2097,86 @@ async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
         }
     ).sort("started_at", 1)
 
+    active_games = await cursor.to_list(length=5)
+    if not active_games:
+        return
+
     target_game = None
-    async for gm in cursor:
+    already_done_game = None
+
+    for gm in active_games:
+        round_start = gm.get("round_started_at") or gm.get("started_at")
+        if isinstance(round_start, datetime):
+            rs_utc = round_start.replace(tzinfo=timezone.utc) if round_start.tzinfo is None else round_start.astimezone(timezone.utc)
+            if msg_dt < rs_utc:
+                continue  # Ignore old rolls sent before this round started
+
         rolls_arr = gm["p1_rolls"] if gm["p1_id"] == uid else gm["p2_rolls"]
         if len(rolls_arr) < gm["rolls_per_round"]:
             target_game = gm
             break
+        else:
+            already_done_game = gm
 
+    # Extra roll guard: user already finished their rolls for this round
     if not target_game:
+        if already_done_game:
+            is_p1 = already_done_game["p1_id"] == uid
+            opp_id = already_done_game["p2_id"] if is_p1 else already_done_game["p1_id"]
+            opp_name = already_done_game["p2_name"] if is_p1 else already_done_game["p1_name"]
+            my_doc = await users_col.find_one({"user_id": uid})
+            my_lang = (my_doc.get("lang") if my_doc else None) or "en"
+            await msg.reply_text(
+                t(
+                    my_lang,
+                    "extra_roll_wait",
+                    mention=mention_html(uid, msg.from_user.full_name),
+                    opp_mention=mention_html(opp_id, opp_name),
+                )
+            )
         return
 
     is_p1 = target_game["p1_id"] == uid
     field = "p1_rolls" if is_p1 else "p2_rolls"
     fair_val = get_fair_score(game_type, msg.dice.value)
 
-    await games_col.update_one(
-        {"game_id": target_game["game_id"]},
+    updated = await games_col.find_one_and_update(
+        {"game_id": target_game["game_id"], "status": "playing"},
         {"$push": {field: fair_val}},
+        return_document=True,
     )
+    if not updated:
+        return
 
-    updated = await games_col.find_one({"game_id": target_game["game_id"]})
     r_req = updated["rolls_per_round"]
     my_rolls = updated["p1_rolls"] if is_p1 else updated["p2_rolls"]
     opp_rolls = updated["p2_rolls"] if is_p1 else updated["p1_rolls"]
+    g = GAMES[game_type]
 
     if len(updated["p1_rolls"]) >= r_req and len(updated["p2_rolls"]) >= r_req:
-        await asyncio.sleep(3)
-        await resolve_round_if_ready(context.bot, target_game["game_id"])
+        asyncio.create_task(delayed_resolve(context.bot, target_game["game_id"], 3.0))
+    elif len(my_rolls) < r_req:
+        # User still has remaining rolls in this round — reply & tag them
+        my_doc = await users_col.find_one({"user_id": uid})
+        my_lang = (my_doc.get("lang") if my_doc else None) or "en"
+        rem = r_req - len(my_rolls)
+        await msg.reply_text(
+            t(
+                my_lang,
+                "roll_remaining",
+                mention=mention_html(uid, msg.from_user.full_name),
+                rem=rem,
+                raw_emoji=g["emoji"],
+            )
+        )
     elif len(my_rolls) == r_req and len(opp_rolls) < r_req:
         opp_id = updated["p2_id"] if is_p1 else updated["p1_id"]
         opp_name = updated["p2_name"] if is_p1 else updated["p1_name"]
         opp_doc = await users_col.find_one({"user_id": opp_id})
         opp_lang = (opp_doc.get("lang") if opp_doc else None) or "en"
         rem = r_req - len(opp_rolls)
-        g = GAMES[game_type]
-
-        await context.bot.send_message(
-            updated["chat_id"],
-            t(opp_lang, "your_turn_roll", mention=mention_html(opp_id, opp_name), raw_emoji=g["emoji"], rem=rem),
+        await msg.reply_text(
+            t(opp_lang, "your_turn_roll", mention=mention_html(opp_id, opp_name), raw_emoji=g["emoji"], rem=rem)
         )
 
 
@@ -2007,6 +2214,8 @@ def build_bc_markup(buttons: list) -> Optional[InlineKeyboardMarkup]:
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     if not query or not query.from_user:
+        return
+    if query.message and not is_allowed_chat(query.message.chat):
         return
     data = query.data
     u = query.from_user
@@ -2229,6 +2438,31 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         return
 
+    # --- RESTART MATCH ---
+    if data.startswith("restart:"):
+        old_game_id = data.split(":")[1]
+        old_game = await games_col.find_one({"game_id": old_game_id})
+        if not old_game:
+            await query.answer("❌ Match data not found!", show_alert=True)
+            return
+        if u.id not in (old_game["p1_id"], old_game["p2_id"]):
+            await query.answer("❌ Only match players can restart!", show_alert=True)
+            return
+
+        user = await get_or_create_user(u.id, u.username, u.full_name)
+        await query.answer("🔥 Creating new match...")
+        await post_open_match(
+            bot,
+            old_game["chat_id"],
+            user,
+            old_game["game_type"],
+            float(old_game["bet"]),
+            old_game["mode"],
+            int(old_game["target_wins"]),
+            int(old_game["rolls_per_round"]),
+        )
+        return
+
     # --- ACCEPT / CANCEL MATCH ---
     if data.startswith("cancel:"):
         game_id = data.split(":")[1]
@@ -2265,6 +2499,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer(f"❌ Insufficient balance! Need {game['bet']}", show_alert=True)
             return
 
+        now_utc = datetime.now(timezone.utc)
         updated = await games_col.find_one_and_update(
             {"game_id": game_id, "status": "waiting"},
             {
@@ -2272,8 +2507,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "status": "playing",
                     "p2_id": u.id,
                     "p2_name": u.full_name,
-                    "started_at": datetime.now(timezone.utc),
-                    "round_started_at": datetime.now(timezone.utc),
+                    "started_at": now_utc,
+                    "round_started_at": now_utc,
                 }
             },
         )
@@ -2370,7 +2605,14 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 except (Forbidden, Exception):
                     failed += 1
 
-            enqueue_log(f"Broadcast by <code>{u.id}</code>: Sent <code>{sent}</code>, Failed <code>{failed}</code>")
+            enqueue_log(
+                "Broadcast Completed",
+                [
+                    f"{pe('check')} <b>Sent:</b> <code>{sent}</code>",
+                    f"{pe('cross')} <b>Failed:</b> <code>{failed}</code>",
+                ],
+                icon="megaph",
+            )
             await bot.send_message(
                 query.message.chat_id,
                 f"{pe('check')} <b>Broadcast Completed!</b>\n\n{pe('check')} Sent: <code>{sent}</code>\n{pe('cross')} Failed: <code>{failed}</code>",
@@ -2386,7 +2628,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ==============================================================================
 
 async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not update.message or not update.effective_user:
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
         return
     msg = update.message
     u = update.effective_user
@@ -2399,7 +2641,6 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 buf = io.BytesIO()
                 await file_obj.download_to_memory(buf)
                 await save_stats_template(buf.getvalue())
-                enqueue_log(f"Admin <code>{u.id}</code> updated stats profile template.")
                 await msg.reply_text(f"{pe('check')} <b>Stats Profile Template</b> saved to database!")
                 return
 
@@ -2463,7 +2704,6 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
         buf = io.BytesIO()
         await file_obj.download_to_memory(buf)
         await save_stats_template(buf.getvalue())
-        enqueue_log(f"Admin <code>{u.id}</code> updated stats profile template.")
         await msg.reply_text(f"{pe('check')} <b>Stats Profile Template</b> saved to database!")
         return
 
@@ -2476,7 +2716,6 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
             pass
         ok, info = await start_cwallet_userbot(session_str)
         if ok:
-            enqueue_log(f"Admin <code>{u.id}</code> logged into CWallet userbot ({html.escape(info)}).")
             await context.bot.send_message(
                 msg.chat_id,
                 f"{pe('check')} <b>CWallet Userbot Logged In & Saved!</b>\n"
@@ -2528,7 +2767,6 @@ async def admin_add_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
         buf = io.BytesIO()
         await file_obj.download_to_memory(buf)
         await save_stats_template(buf.getvalue())
-        enqueue_log(f"Admin <code>{update.effective_user.id}</code> updated stats profile template.")
         await msg.reply_text(f"{pe('check')} <b>Stats Profile Template</b> saved to database!")
         return
 
@@ -2556,12 +2794,7 @@ async def admin_add_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     DYNAMIC_ADMINS.add(target_id)
-    await settings_col.update_one(
-        {"_id": "admins"},
-        {"$addToSet": {"ids": target_id}},
-        upsert=True,
-    )
-    enqueue_log(f"Admin <code>{update.effective_user.id}</code> added admin <code>{target_id}</code>.")
+    await settings_col.update_one({"_id": "admins"}, {"$addToSet": {"ids": target_id}}, upsert=True)
     await msg.reply_text(f"{pe('check')} User <code>{target_id}</code> is now an <b>Admin</b>!")
 
 
@@ -2589,11 +2822,7 @@ async def admin_remove_admin(update: Update, context: ContextTypes.DEFAULT_TYPE)
         return
 
     DYNAMIC_ADMINS.discard(target_id)
-    await settings_col.update_one(
-        {"_id": "admins"},
-        {"$pull": {"ids": target_id}},
-    )
-    enqueue_log(f"Admin <code>{update.effective_user.id}</code> removed admin <code>{target_id}</code>.")
+    await settings_col.update_one({"_id": "admins"}, {"$pull": {"ids": target_id}})
     await msg.reply_text(f"{pe('check')} User <code>{target_id}</code> removed from <b>Admins</b>.")
 
 
@@ -2615,7 +2844,6 @@ async def admin_reset_bal(update: Update, context: ContextTypes.DEFAULT_TYPE):
     old_bal = round(target_doc.get("balance", 0.0), 2)
     await users_col.update_one({"user_id": target_doc["user_id"]}, {"$set": {"balance": 0.0}})
     uname = f"@{target_doc['username']}" if target_doc.get("username") else str(target_doc["user_id"])
-    enqueue_log(f"Admin <code>{update.effective_user.id}</code> reset balance of <code>{target_doc['user_id']}</code> ({old_bal} → 0.0).")
     await msg.reply_text(
         f"{pe('check')} <b>Balance Reset!</b>\n"
         f"{pe('user')} <b>User:</b> <code>{html.escape(uname)}</code> (<code>{target_doc['user_id']}</code>)\n"
@@ -2634,7 +2862,6 @@ async def admin_login_cwallet(update: Update, context: ContextTypes.DEFAULT_TYPE
             pass
         ok, info = await start_cwallet_userbot(session_str)
         if ok:
-            enqueue_log(f"Admin <code>{update.effective_user.id}</code> logged into CWallet userbot ({html.escape(info)}).")
             await context.bot.send_message(
                 update.effective_chat.id,
                 f"{pe('check')} <b>CWallet Userbot Logged In & Saved!</b>\n"
@@ -2719,7 +2946,6 @@ async def admin_add_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     await get_or_create_user(target_id)
     res = await users_col.find_one_and_update({"user_id": target_id}, {"$inc": {"balance": amount}}, return_document=True)
-    enqueue_log(f"Admin <code>{update.effective_user.id}</code> adjusted balance of <code>{target_id}</code> by <code>{amount}</code>.")
     await msg.reply_text(
         f"{pe('check')} Added <code>{amount}</code> to <code>{target_id}</code>.\n"
         f"{pe('wallet')} <b>New Balance:</b> <code>{round(res['balance'], 2)}</code>"
@@ -2747,7 +2973,6 @@ async def set_withdraw_lock(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     await users_col.update_one({"user_id": target_id}, {"$set": {"withdraw_locked": lock}})
     icon = pe("lock") if lock else pe("unlock")
     status = "LOCKED" if lock else "UNLOCKED"
-    enqueue_log(f"Admin <code>{update.effective_user.id}</code> set withdraw {status} for <code>{target_id}</code>.")
     await msg.reply_text(f"{icon} User <code>{target_id}</code> withdraw is now <b>{status}</b>.")
 
 
@@ -2783,19 +3008,17 @@ async def post_init(application: Application):
 
     await users_col.create_index("user_id", unique=True)
     await games_col.create_index("game_id", unique=True)
+    await games_col.create_index([("status", 1), ("game_type", 1), ("p1_id", 1), ("p2_id", 1)])
     await invoices_col.create_index("invoice_id", unique=True)
     await cwallet_tx_col.create_index("tx_key", unique=True)
 
-    # Load dynamic admins from MongoDB
     adm_doc = await settings_col.find_one({"_id": "admins"})
     if adm_doc and isinstance(adm_doc.get("ids"), list):
         for aid in adm_doc["ids"]:
             DYNAMIC_ADMINS.add(int(aid))
 
-    # Pre-load stats template into RAM
     await get_stats_template()
 
-    # Auto-load saved CWallet userbot session from MongoDB
     saved = await settings_col.find_one({"_id": "cwallet_userbot"})
     if saved and saved.get("session"):
         ok, info = await start_cwallet_userbot(saved["session"])
@@ -2804,6 +3027,8 @@ async def post_init(application: Application):
     await application.bot.set_my_commands(
         [
             BotCommand("start", "Start Smug Games Bot"),
+            BotCommand("games", "List all available PvP games"),
+            BotCommand("cancel", "Cancel your waiting match & refund"),
             BotCommand("profile", "View your Player Profile Card"),
             BotCommand("stats", "View your Stats Card"),
             BotCommand("deposit", "Auto Deposit (xRocket / CWallet)"),
@@ -2832,7 +3057,7 @@ async def post_init(application: Application):
 
 async def global_error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
     if isinstance(context.error, Forbidden):
-        return  # User ne bot block kar diya — silently ignore
+        return
     logging.error("Unhandled error:", exc_info=context.error)
 
 
@@ -2845,6 +3070,7 @@ def main():
         Application.builder()
         .token(BOT_TOKEN)
         .defaults(Defaults(parse_mode=ParseMode.HTML))
+        .concurrent_updates(True)
         .post_init(post_init)
         .build()
     )
@@ -2863,6 +3089,8 @@ def main():
     app.add_handler(CommandHandler("broadcast", admin_broadcast_start))
 
     # User Commands (with or without /)
+    app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(games|игры)(@\w+)?$"), handle_games_list))
+    app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(cancel|отмена)(@\w+)?$"), handle_cancel_cmd))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(profile|stats|me|профиль|стата)(@\w+)?$"), handle_profile))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(dice|dart|bask|football|bowl)(@\w+)?(\s+.*)?$"), handle_game_command))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(bal|balance|баланс)(@\w+)?$"), handle_balance))
