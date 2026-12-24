@@ -321,6 +321,89 @@ async def gift_bot_send_msg(chat_id: int, text: str):
     except Exception as e:
         logging.warning(f"Gift bot sendMessage failed: {e}")
 
+async def gift_bot_poller():
+    if not GIFT_BOT_TOKEN or GIFT_BOT_TOKEN == "YAHAN_GIFT_BOT_TOKEN_DAALO":
+        return
+
+    session = await get_http_session()
+    base = f"https://api.telegram.org/bot{GIFT_BOT_TOKEN}"
+    offset = 0
+
+    try:
+        async with session.get(f"{base}/getUpdates", params={"offset": -1, "timeout": 1}, timeout=10) as resp:
+            d = await resp.json()
+            if d.get("ok") and d.get("result"):
+                offset = d["result"][-1]["update_id"] + 1
+    except Exception:
+        pass
+
+    logging.info("Gift Bot poller started!")
+    while True:
+        try:
+            async with session.get(
+                f"{base}/getUpdates",
+                params={"offset": offset, "timeout": 25, "allowed_updates": '["message"]'},
+                timeout=35,
+            ) as resp:
+                data = await resp.json()
+                if not data.get("ok"):
+                    await asyncio.sleep(3)
+                    continue
+
+                for upd in data.get("result", []):
+                    offset = upd["update_id"] + 1
+                    msg = upd.get("message")
+                    if not msg or msg.get("chat", {}).get("type") != "private":
+                        continue
+                    text = (msg.get("text") or "").strip()
+                    if not text.startswith("/start gift_"):
+                        continue
+
+                    code = text.split("/start gift_", 1)[1].strip()
+                    if not code:
+                        continue
+
+                    from_u = msg.get("from", {})
+                    uid = from_u.get("id")
+                    uname = (from_u.get("username") or "").lstrip("@").lower()
+                    if not uid:
+                        continue
+
+                    gdoc = await pending_gifts_col.find_one({"code": code, "status": "pending"})
+                    if not gdoc:
+                        continue
+
+                    t_id = gdoc.get("target_id")
+                    t_uname = (gdoc.get("target_username") or "").lower()
+
+                    if t_id and uid != t_id:
+                        continue
+                    if not t_id and t_uname and uname != t_uname:
+                        continue
+
+                    locked = await pending_gifts_col.find_one_and_update(
+                        {"code": code, "status": "pending"},
+                        {"$set": {"status": "processing", "claimed_by": uid}},
+                    )
+                    if not locked:
+                        continue
+
+                    udoc = await users_col.find_one({"user_id": uid})
+                    lang = (udoc.get("lang") if udoc else None) or "en"
+
+                    ok, info = await send_new_50_star_teddy(uid)
+                    if ok:
+                        await pending_gifts_col.update_one(
+                            {"code": code},
+                            {"$set": {"status": "claimed", "claimed_at": datetime.now(timezone.utc)}},
+                        )
+                        await gift_bot_send_msg(uid, t(lang, "gift_claimed_ok"))
+                    else:
+                        await pending_gifts_col.update_one({"code": code}, {"$set": {"status": "pending"}})
+                        await gift_bot_send_msg(uid, t(lang, "gift_claim_fail", reason=html.escape(info)))
+        except Exception as e:
+            logging.error(f"Gift Bot poller error: {e}")
+            await asyncio.sleep(3)
 
 # ==============================================================================
 # 4. HELPER FUNCTIONS, LOAD HELPER & LOG HELPER
@@ -410,7 +493,8 @@ def log_game_result(game_name: str, game_key: str, winner_name: str, loser_name:
 
 async def log_worker(main_bot) -> None:
     if HELPER_BOT_TOKEN and HELPER_BOT_TOKEN != "YAHAN_HELPER_BOT_TOKEN_DAALO":
-        log_bot = Bot(token=HELPER_BOT_TOKEN, defaults=Defaults(parse_mode=ParseMode.HTML))
+        log_bot = Bot(token=HELPER_BOT_TOKEN)
+
         await log_bot.initialize()
         logging.info("Log Helper Bot initialized.")
     else:
@@ -423,10 +507,11 @@ async def log_worker(main_bot) -> None:
             if not LOG_CHANNEL_ID:
                 continue
             try:
-                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
+                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry, parse_mode=ParseMode.HTML)
             except RetryAfter as e:
                 await asyncio.sleep(e.retry_after + 0.5)
-                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
+                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry, parse_mode=ParseMode.HTML)
+
             except Exception as e:
                 logging.warning(f"Log channel send failed: {e}")
             await asyncio.sleep(0.35)
@@ -3883,7 +3968,8 @@ async def post_init(application: Application):
     # Initialize Load Helper Bot
     if LOAD_HELPER_BOT_TOKEN and LOAD_HELPER_BOT_TOKEN != "YAHAN_LOAD_HELPER_BOT_TOKEN_DAALO":
         try:
-            LOAD_HELPER_BOT = Bot(token=LOAD_HELPER_BOT_TOKEN, defaults=Defaults(parse_mode=ParseMode.HTML))
+            LOAD_HELPER_BOT = Bot(token=LOAD_HELPER_BOT_TOKEN)
+            
             await LOAD_HELPER_BOT.initialize()
             logging.info("Load Helper Bot initialized.")
         except Exception as e:
