@@ -663,6 +663,18 @@ TEXTS = {
         "cancelled_all": f"{pe('check')} Cancelled <b>{{count}}</b> waiting match(es) and refunded <code>{{refund}}</code> {XROCKET_CURRENCY}.",
         "unlocked": "Unlocked",
         "locked": "Locked",
+        # --- Gifts ---
+        "btn_claim_gift": "Claim Gift 🧸",
+        "gift_claim_prompt": (
+            f"{pe('trophy')} <b>Special Gift for {{target}}!</b>\n\n"
+            "<blockquote>Click on the button below to claim your <b>50⭐ New Teddy</b> gift.\n"
+            "<i>Only {{target}} can claim this gift.</i></blockquote>"
+        ),
+        "gift_claimed_ok": (
+            f"{pe('check')} <b>Gift Claimed!</b>\n\n"
+            "🧸 Your <b>50⭐ New Teddy</b> gift has been sent to your Telegram profile!"
+        ),
+        "gift_claim_fail": f"{pe('cross')} Could not send gift right now: <code>{{reason}}</code>. Please try again later.",
         # --- Deposit Flow ---
         "dep_choose_opt": (
             f"{pe('wallet')} <b>Deposit — Choose an option</b>\n\n"
@@ -842,6 +854,7 @@ TEXTS = {
         "max_games": f"{pe('cross')} You can only play <b>{MAX_ACTIVE_GAMES} games</b> at a time!",
         "match_cancelled": f"{pe('check')} Match cancelled and <code>{{bet}}</code> refunded.",
         "tip_usage": f"{pe('wallet')} Reply to a user with <code>/tip amount</code> or <code>tip amount</code>.",
+        "tip_locked": f"{pe('lock')} <b>Tip is locked on your account!</b> Contact admin.",
         "tip_success": (
             f"{pe('check')} <b>Tip Sent!</b>\n"
             f"{pe('user')} <b>From:</b> {{sender}}\n"
@@ -896,6 +909,18 @@ TEXTS = {
         "cancelled_all": f"{pe('check')} Отменено <b>{{count}}</b> игр(ы) и возвращено <code>{{refund}}</code> {XROCKET_CURRENCY}.",
         "unlocked": "Открыт",
         "locked": "Заблокирован",
+        # --- Gifts ---
+        "btn_claim_gift": "Забрать подарок 🧸",
+        "gift_claim_prompt": (
+            f"{pe('trophy')} <b>Специальный подарок для {{target}}!</b>\n\n"
+            "<blockquote>Нажмите на кнопку ниже, чтобы забрать подарок <b>50⭐ New Teddy</b>.\n"
+            "<i>Только {{target}} может забрать этот подарок.</i></blockquote>"
+        ),
+        "gift_claimed_ok": (
+            f"{pe('check')} <b>Подарок получен!</b>\n\n"
+            "🧸 Ваш подарок <b>50⭐ New Teddy</b> отправлен в ваш профиль Telegram!"
+        ),
+        "gift_claim_fail": f"{pe('cross')} Не удалось отправить подарок: <code>{{reason}}</code>. Попробуйте позже.",
         # --- Deposit Flow ---
         "dep_choose_opt": (
             f"{pe('wallet')} <b>Пополнение — Выберите способ</b>\n\n"
@@ -1075,6 +1100,7 @@ TEXTS = {
         "max_games": f"{pe('cross')} Можно играть максимум в <b>{MAX_ACTIVE_GAMES} игры</b> одновременно!",
         "match_cancelled": f"{pe('check')} Игра отменена, <code>{{bet}}</code> возвращены.",
         "tip_usage": f"{pe('wallet')} Ответьте на сообщение игрока: <code>/tip сумма</code> или <code>tip сумма</code>.",
+        "tip_locked": f"{pe('lock')} <b>Чаевые заблокированы на вашем аккаунте!</b> Свяжитесь с админом.",
         "tip_success": (
             f"{pe('check')} <b>Чаевые отправлены!</b>\n"
             f"{pe('user')} <b>От:</b> {{sender}}\n"
@@ -1083,7 +1109,6 @@ TEXTS = {
         ),
     },
 }
-
 
 def t(lang: str, key: str, **kwargs) -> str:
     lang = lang if lang in TEXTS else "en"
@@ -1103,6 +1128,7 @@ invoices_col = db["invoices"]
 settings_col = db["settings"]
 cwallet_tx_col = db["cwallet_tx"]
 cheques_col = db["cheques"]
+pending_gifts_col = db["pending_gifts"]
 
 
 async def get_or_create_user(user_id: int, username: str = "", full_name: str = "") -> dict:
@@ -1787,6 +1813,47 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await claim_cheque_by_code(context.bot, update.effective_chat.id, u, code)
             return
 
+    # Handle Special Gift Deep Link: /start gift_<code>
+    if context.args and context.args[0].startswith("gift_"):
+        code = context.args[0].split("gift_", 1)[1].strip()
+        if not code:
+            return
+        gdoc = await pending_gifts_col.find_one({"code": code, "status": "pending"})
+        if not gdoc:
+            return  # Invalid ya already claimed -> ignore
+
+        # Strict check: sirf wahi target user claim kar sake
+        my_uname = (u.username or "").lstrip("@").lower()
+        t_id = gdoc.get("target_id")
+        t_uname = gdoc.get("target_username") or ""
+
+        if t_id and u.id != t_id:
+            return  # Koi aur user hai -> ignore
+        if not t_id and t_uname and my_uname != t_uname:
+            return  # Koi aur user hai -> ignore
+
+        # Double-click rokne ke liye lock karo
+        locked = await pending_gifts_col.find_one_and_update(
+            {"code": code, "status": "pending"},
+            {"$set": {"status": "processing", "claimed_by": u.id}},
+        )
+        if not locked:
+            return
+
+        lang = user.get("lang") or "en"
+        ok, info = await send_new_50_star_teddy(u.id)
+        if ok:
+            await pending_gifts_col.update_one(
+                {"code": code},
+                {"$set": {"status": "claimed", "claimed_at": datetime.now(timezone.utc)}},
+            )
+            await update.message.reply_text(t(lang, "gift_claimed_ok"))
+        else:
+            # Agar stars kam hon ya koi API error aaye to wapas pending kar do
+            await pending_gifts_col.update_one({"code": code}, {"$set": {"status": "pending"}})
+            await update.message.reply_text(t(lang, "gift_claim_fail", reason=html.escape(info)))
+        return
+
     if not user.get("lang"):
         text = (
             f"{pe('lang')} <b>Choose your language / Выберите язык:</b>\n\n"
@@ -2169,6 +2236,10 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     sender = await get_or_create_user(u.id, u.username, u.full_name)
     lang = sender.get("lang") or "en"
+
+    if sender.get("withdraw_locked"):
+        await msg.reply_text(t(lang, "tip_locked"))
+        return
 
     parts = msg.text.strip().split()
     target_user = None
@@ -3475,35 +3546,68 @@ async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.effective_user or not is_admin(update.effective_user.id):
         return
     msg = update.message
+    admin_doc = await get_or_create_user(update.effective_user.id)
+    lang = admin_doc.get("lang") or "en"
+
     target_id = None
+    target_username = ""
     target_label = ""
 
     if msg.reply_to_message and msg.reply_to_message.from_user:
-        target_id = msg.reply_to_message.from_user.id
-        target_label = msg.reply_to_message.from_user.full_name
+        tu = msg.reply_to_message.from_user
+        target_id = tu.id
+        target_username = (tu.username or "").lstrip("@").lower()
+        target_label = f"@{tu.username}" if tu.username else html.escape(tu.full_name or str(tu.id))
     elif context.args:
-        arg = context.args[0]
+        arg = context.args[0].strip()
         usr = await find_user_by_arg(arg)
         if usr:
             target_id = usr["user_id"]
+            target_username = (usr.get("username") or "").lstrip("@").lower()
             target_label = f"@{usr['username']}" if usr.get("username") else str(target_id)
         elif arg.isdigit():
             target_id = int(arg)
             target_label = arg
+        elif arg.startswith("@") and len(arg) > 1:
+            target_username = arg.lstrip("@").lower()
+            target_label = f"@{target_username}"
 
-    if not target_id:
-        await msg.reply_text("Usage: <code>/sendteddy @username</code> ya <code>/sendteddy user_id</code> (ya user ko reply karo).")
+    if not target_id and not target_username:
+        await msg.reply_text("Usage: <code>/sendteddy @username</code> ya <code>/sendteddy user_id</code> (ya reply karo).")
         return
 
-    wait_msg = await msg.reply_text(f"{pe('clock')} Sending 50⭐ new Teddy gift to <b>{html.escape(target_label)}</b>...")
-    ok, info = await send_new_50_star_teddy(target_id)
-    if ok:
-        await wait_msg.edit_text(
-            f"{pe('check')} <b>50⭐ New Teddy Gift Sent!</b>\n"
-            f"{pe('user')} <b>To:</b> <code>{html.escape(target_label)}</code> (<code>{target_id}</code>)"
-        )
-    else:
-        await wait_msg.edit_text(f"{pe('cross')} <b>Gift Failed:</b> <code>{html.escape(info)}</code>")
+    wait_msg = await msg.reply_text(f"{pe('clock')} Sending 50⭐ new Teddy gift to <b>{target_label}</b>...")
+
+    # Agar target_id pata hai to pehle direct bhejne ka try karo
+    if target_id:
+        ok, info = await send_new_50_star_teddy(target_id)
+        if ok:
+            await wait_msg.edit_text(
+                f"{pe('check')} <b>50⭐ New Teddy Gift Sent!</b>\n"
+                f"{pe('user')} <b>To:</b> <b>{target_label}</b> (<code>{target_id}</code>)"
+            )
+            return
+
+    # Agar direct fail hua ya user ne bot start nahi kiya -> Special Claim Link banao
+    code = uuid.uuid4().hex[:10]
+    await pending_gifts_col.insert_one(
+        {
+            "code": code,
+            "target_id": target_id,
+            "target_username": target_username,
+            "status": "pending",
+            "created_at": datetime.now(timezone.utc),
+        }
+    )
+
+    claim_url = f"https://t.me/{BOT_USERNAME}?start=gift_{code}"
+    kb = InlineKeyboardMarkup(
+        [[styled_btn(t(lang, "btn_claim_gift"), url=claim_url, emoji_key="trophy", color="success")]]
+    )
+    await wait_msg.edit_text(
+        t(lang, "gift_claim_prompt", target=target_label),
+        reply_markup=kb,
+    )
 
 
 async def admin_add_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
