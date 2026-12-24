@@ -55,6 +55,7 @@ BOT_TOKEN = os.environ.get("BOT_TOKEN", "9197645627:AAFj1G_9hGE-oNH-FwPMnVKbdcqD
 HELPER_BOT_TOKEN = os.environ.get("HELPER_BOT_TOKEN", "8972071288:AAGnK0eqiUsR8wqchEdFU7A2akY9ey2eM7I")  # Log Helper Bot
 LOAD_HELPER_BOT_TOKEN = os.environ.get("LOAD_HELPER_BOT_TOKEN", "9169779260:AAGpfKDk0qPNnvpF1bz5ePGJnxZQ_D9Htw0")       # Load/Failover Helper Bot
 GIFT_BOT_TOKEN = os.environ.get("GIFT_BOT_TOKEN", "9276888973:AAFCH80lHNC9mO4dQl5fE93CTJgx4bSJi9w")                            # Gift Bot (/sendteddy)
+GIFT_BOT_USERNAME = "Redcube_giftbot"  # Bina @ ke apna gift bot username
 
 # Telethon Userbot API Credentials
 API_ID = int(os.environ.get("API_ID", "32598458"))
@@ -3600,7 +3601,7 @@ async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
         }
     )
 
-    claim_url = f"https://t.me/{BOT_USERNAME}?start=gift_{code}"
+    claim_url = f"https://t.me/{GIFT_BOT_USERNAME}?start=gift_{code}"
     kb = InlineKeyboardMarkup(
         [[styled_btn(t(lang, "btn_claim_gift"), url=claim_url, emoji_key="trophy", color="success")]]
     )
