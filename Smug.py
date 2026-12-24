@@ -15,7 +15,7 @@ from aiohttp import web
 from bson.binary import Binary
 from motor.motor_asyncio import AsyncIOMotorClient
 from PIL import Image, ImageDraw, ImageFont
-from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import Bot, BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.constants import ParseMode
 from telegram.error import Forbidden, RetryAfter
 from telegram.ext import (
@@ -42,6 +42,7 @@ except Exception:
 # ==============================================================================
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9197645627:AAFj1G_9hGE-oNH-FwPMnVKbdcqDWxlCBxs")
+HELPER_BOT_TOKEN = os.environ.get("HELPER_BOT_TOKEN", "8972071288:AAGnK0eqiUsR8wqchEdFU7A2akY9ey2eM7I")
 
 # Telethon Userbot API Credentials
 API_ID = int(os.environ.get("API_ID", "32598458"))
@@ -304,17 +305,25 @@ def log_game_result(game_name: str, game_key: str, winner_name: str, loser_name:
     )
 
 
-async def log_worker(bot) -> None:
+async def log_worker(main_bot) -> None:
+    if HELPER_BOT_TOKEN and HELPER_BOT_TOKEN != "YAHAN_HELPER_BOT_TOKEN_DAALO":
+        log_bot = Bot(token=HELPER_BOT_TOKEN, defaults=Defaults(parse_mode=ParseMode.HTML))
+        await log_bot.initialize()
+        logging.info("Helper Log Bot initialized.")
+    else:
+        log_bot = main_bot
+        logging.warning("HELPER_BOT_TOKEN not set; using main bot for logs.")
+
     while True:
         entry = await LOG_QUEUE.get()
         try:
             if not LOG_CHANNEL_ID:
                 continue
             try:
-                await bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
+                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
             except RetryAfter as e:
                 await asyncio.sleep(e.retry_after + 0.5)
-                await bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
+                await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry)
             except Exception as e:
                 logging.warning(f"Log channel send failed: {e}")
             await asyncio.sleep(0.35)
