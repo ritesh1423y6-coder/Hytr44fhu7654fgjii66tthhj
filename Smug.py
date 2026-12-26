@@ -39,7 +39,8 @@ from telegram.ext import (
 )
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
-from telethon.tl.types import MessageEntityMention, MessageEntityMentionName
+from telethon.tl.types import MessageEntityMention, MessageEntityMentionName, MessageEntityTextUrl
+
 
 # ================= PYDROID 3 / ANDROID DNS FIX =================
 try:
@@ -1311,7 +1312,6 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
         USERBOT_CLIENT = client
         USERBOT_INFO = {"id": me.id, "username": me.username or str(me.id)}
 
-        # FIX 1: StringSession ke liye dialogs/entity cache load karna zaroori hai
         await client.get_dialogs(limit=50)
         try:
             await client.get_input_entity(GROUP_ID)
@@ -1331,7 +1331,6 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
             upsert=True,
         )
 
-        # FIX 2: NewMessage aur MessageEdited dono listen karo, aur chat_id andar check karo
         @client.on(events.NewMessage())
         @client.on(events.MessageEdited())
         async def on_group_cwallet_msg(event):
@@ -1350,13 +1349,13 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
 
                 raw_text = event.raw_text or ""
                 low = raw_text.lower()
-                logging.info(f"[CWallet Msg Detected] from @{s_uname}: {raw_text!r}")
+                logging.info(f"[CWallet Msg] @{s_uname}: {raw_text!r}")
 
                 my_id = USERBOT_INFO.get("id")
                 my_uname = (USERBOT_INFO.get("username") or "").lower()
                 entities = event.message.entities or []
 
-                # FIX 3: Username text OR clickable text-mention dono check karo
+                # Check karo ki userbot receiver hai
                 mentioned_me = bool(my_uname and (f"@{my_uname}" in low or my_uname in low))
                 if not mentioned_me:
                     for ent in entities:
@@ -1369,66 +1368,90 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                 if not any(w in low for w in ("tipped", "sent", "received", "tip", "transfer")):
                     return
 
-                # FIX 4: Regex chalane se pehle @usernames hata do taaki @user10x match na ho
-                text_no_mentions = re.sub(r"@\w+", " ", raw_text)
-                m_coin = re.search(r"(?<!\w)(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z]{2,10})\b", text_no_mentions)
-                if not m_coin:
-                    logging.info("[CWallet Skip] Coin/amount regex matched nothing.")
+                # Format 1: "USDT +1 Smug00800" (Smug wallet exact format)
+                # Format 2: "1 USDT" (fallback)
+                text_clean = re.sub(r"@\w+", " ", raw_text)
+                m_coin_first = re.search(r"\b([A-Za-z]{2,10})\s*\+\s*(\d+(?:,\d{3})*(?:\.\d+)?)\b", text_clean)
+                m_amt_first = re.search(r"(?<!\w)(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z]{2,10})\b", text_clean)
+
+                if m_coin_first:
+                    coin = m_coin_first.group(1).upper()
+                    raw_amount = float(m_coin_first.group(2).replace(",", ""))
+                elif m_amt_first:
+                    raw_amount = float(m_amt_first.group(1).replace(",", ""))
+                    coin = m_amt_first.group(2).upper()
+                else:
+                    logging.info("[CWallet Skip] Amount/Coin match nahi hua.")
                     return
 
-                raw_amount = float(m_coin.group(1).replace(",", ""))
-                coin = m_coin.group(2).upper()
                 if coin == "BLK":
                     return
 
                 m_usd = re.search(
                     r"\(\s*[≈~$]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:USD|USDT|\$)?\s*\)",
-                    text_no_mentions,
+                    text_clean,
                     re.I,
                 )
                 credit_amt = round(float(m_usd.group(1).replace(",", "")), 2) if m_usd else round(raw_amount, 2)
                 if credit_amt <= 0:
                     return
 
-                # FIX 5: Depositor ko reply -> clickable mention -> @username se nikalo
+                # Depositor nikalna (Reply -> Entities -> "Cinex_rc tip details:" text)
                 depositor_id = None
 
-                # 5a. Reply se check
+                # 1. Reply se
                 if event.is_reply:
                     replied = await event.get_reply_message()
                     if replied and replied.sender_id and replied.sender_id not in (my_id, getattr(sender, "id", None)):
                         depositor_id = replied.sender_id
 
-                # 5b. Clickable mention (MessageEntityMentionName) se check
+                # 2. Clickable Mention / TextUrl se (e.g. tg://user?id=... ya t.me/Cinex_rc)
                 if not depositor_id:
                     for ent in entities:
                         if isinstance(ent, MessageEntityMentionName) and ent.user_id != my_id:
                             depositor_id = ent.user_id
                             break
-
-                # 5c. @username mention se check
-                if not depositor_id:
-                    for ent in entities:
-                        if isinstance(ent, MessageEntityMention):
-                            uname = raw_text[ent.offset : ent.offset + ent.length].lstrip("@").lower()
-                            if uname and uname != my_uname and uname != s_uname:
-                                udoc = await find_user_by_arg(uname)
-                                if udoc:
-                                    depositor_id = udoc["user_id"]
-                                else:
+                        if isinstance(ent, MessageEntityTextUrl):
+                            url = ent.url or ""
+                            m_uid = re.search(r"tg://user\?id=(\d+)", url)
+                            if m_uid and int(m_uid.group(1)) != my_id:
+                                depositor_id = int(m_uid.group(1))
+                                break
+                            m_tme = re.search(r"t\.me/([A-Za-z0-9_]+)", url)
+                            if m_tme:
+                                uname = m_tme.group(1).lower()
+                                if uname != my_uname and uname != s_uname:
+                                    udoc = await find_user_by_arg(uname)
+                                    if udoc:
+                                        depositor_id = udoc["user_id"]
+                                        break
                                     try:
                                         ent_obj = await client.get_entity(uname)
                                         depositor_id = ent_obj.id
+                                        break
                                     except Exception:
                                         pass
-                                if depositor_id:
-                                    break
+
+                # 3. Direct "Cinex_rc tip details:" line se username nikalna
+                if not depositor_id:
+                    m_sender = re.search(r"^@?([A-Za-z0-9_]{3,32})\s+tip\s+details", raw_text.strip(), re.I)
+                    if m_sender:
+                        uname = m_sender.group(1).lower()
+                        if uname != my_uname:
+                            udoc = await find_user_by_arg(uname)
+                            if udoc:
+                                depositor_id = udoc["user_id"]
+                            else:
+                                try:
+                                    ent_obj = await client.get_entity(uname)
+                                    depositor_id = ent_obj.id
+                                except Exception:
+                                    pass
 
                 if not depositor_id:
-                    logging.warning(f"[CWallet Skip] Depositor ID nahi mila for msg: {raw_text!r}")
+                    logging.warning(f"[CWallet Skip] Depositor ID nahi mila: {raw_text!r}")
                     return
 
-                # Duplicate check ab depositor milne ke baad karo
                 tx_key = f"cw_dep_{event.chat_id}_{event.id}"
                 try:
                     await cwallet_tx_col.insert_one(
@@ -1442,7 +1465,7 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                         }
                     )
                 except Exception:
-                    return  # Already processed
+                    return
 
                 await get_or_create_user(depositor_id)
                 res = await users_col.find_one_and_update(
