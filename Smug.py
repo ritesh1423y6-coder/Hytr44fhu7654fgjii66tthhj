@@ -1347,65 +1347,89 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                 ):
                     return
 
-                raw_text = event.raw_text or ""
+                raw_text = (event.raw_text or "").strip()
                 low = raw_text.lower()
-                logging.info(f"[CWallet Msg] @{s_uname}: {raw_text!r}")
-
                 my_id = USERBOT_INFO.get("id")
                 my_uname = (USERBOT_INFO.get("username") or "").lower()
                 entities = event.message.entities or []
 
-                # Check karo ki userbot receiver hai
-                mentioned_me = bool(my_uname and (f"@{my_uname}" in low or my_uname in low))
-                if not mentioned_me:
-                    for ent in entities:
-                        if isinstance(ent, MessageEntityMentionName) and ent.user_id == my_id:
-                            mentioned_me = True
-                            break
-                if not mentioned_me:
-                    return
-
                 if not any(w in low for w in ("tipped", "sent", "received", "tip", "transfer")):
                     return
 
-                # Format 1: "USDT +1 Smug00800" (Smug wallet exact format)
-                # Format 2: "1 USDT" (fallback)
-                text_clean = re.sub(r"@\w+", " ", raw_text)
-                m_coin_first = re.search(r"\b([A-Za-z]{2,10})\s*\+\s*(\d+(?:,\d{3})*(?:\.\d+)?)\b", text_clean)
-                m_amt_first = re.search(r"(?<!\w)(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z]{2,10})\b", text_clean)
-
-                if m_coin_first:
-                    coin = m_coin_first.group(1).upper()
-                    raw_amount = float(m_coin_first.group(2).replace(",", ""))
-                elif m_amt_first:
-                    raw_amount = float(m_amt_first.group(1).replace(",", ""))
-                    coin = m_amt_first.group(2).upper()
-                else:
-                    logging.info("[CWallet Skip] Amount/Coin match nahi hua.")
+                # 1. Agar userbot khud tip bhej raha hai (e.g. withdraw), toh turant ignore karo
+                m_sender_line = re.search(r"^@?([A-Za-z0-9_]{3,32})\s+tip\s+details", raw_text, re.I)
+                if m_sender_line and m_sender_line.group(1).lower() == my_uname:
                     return
 
-                if coin == "BLK":
+                # 2. STRICT RECIPIENT CHECK:
+                # Format: "USDT +1 Smug00800" -> +amount ke theek baad recipient hona chahiye
+                coin = None
+                raw_amount = 0.0
+                recipient_matched = False
+
+                m_exact = re.search(
+                    r"\b([A-Za-z]{2,10})\s*\+\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s+@?([A-Za-z0-9_]{3,32})\b",
+                    raw_text,
+                )
+                if m_exact:
+                    coin = m_exact.group(1).upper()
+                    raw_amount = float(m_exact.group(2).replace(",", ""))
+                    rec_uname = m_exact.group(3).lower()
+                    # Sirf tabhi match maano jab recipient exact userbot ho
+                    if rec_uname == my_uname:
+                        recipient_matched = True
+                    else:
+                        return  # Kisi aur ko tip gaya hai -> ignore!
+                else:
+                    # Fallback format: "tipped @Smug00800 1 USDT" ya "to @Smug00800"
+                    m_rec_fb = re.search(r"(?:tipped|to)\s+@?([A-Za-z0-9_]{3,32})\b", raw_text, re.I)
+                    if not m_rec_fb or m_rec_fb.group(1).lower() != my_uname:
+                        return  # Recipient userbot nahi hai -> ignore!
+
+                    text_clean = re.sub(r"@\w+", " ", raw_text)
+                    m_amt_first = re.search(r"(?<!\w)(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z]{2,10})\b", text_clean)
+                    if not m_amt_first:
+                        return
+                    raw_amount = float(m_amt_first.group(1).replace(",", ""))
+                    coin = m_amt_first.group(2).upper()
+                    recipient_matched = True
+
+                if not recipient_matched or not coin or coin == "BLK":
                     return
 
                 m_usd = re.search(
                     r"\(\s*[≈~$]?\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(?:USD|USDT|\$)?\s*\)",
-                    text_clean,
+                    raw_text,
                     re.I,
                 )
                 credit_amt = round(float(m_usd.group(1).replace(",", "")), 2) if m_usd else round(raw_amount, 2)
                 if credit_amt <= 0:
                     return
 
-                # Depositor nikalna (Reply -> Entities -> "Cinex_rc tip details:" text)
+                # 3. Depositor (bhejne wala) nikalna
                 depositor_id = None
 
-                # 1. Reply se
-                if event.is_reply:
+                # 3a. "Cinex_rc tip details:" se sender username
+                if m_sender_line:
+                    uname = m_sender_line.group(1).lower()
+                    if uname != my_uname and uname != s_uname:
+                        udoc = await find_user_by_arg(uname)
+                        if udoc:
+                            depositor_id = udoc["user_id"]
+                        else:
+                            try:
+                                ent_obj = await client.get_entity(uname)
+                                depositor_id = ent_obj.id
+                            except Exception:
+                                pass
+
+                # 3b. Reply se
+                if not depositor_id and event.is_reply:
                     replied = await event.get_reply_message()
                     if replied and replied.sender_id and replied.sender_id not in (my_id, getattr(sender, "id", None)):
                         depositor_id = replied.sender_id
 
-                # 2. Clickable Mention / TextUrl se (e.g. tg://user?id=... ya t.me/Cinex_rc)
+                # 3c. Clickable mention / TextUrl se (first entity jo userbot na ho)
                 if not depositor_id:
                     for ent in entities:
                         if isinstance(ent, MessageEntityMentionName) and ent.user_id != my_id:
@@ -1432,26 +1456,11 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                                     except Exception:
                                         pass
 
-                # 3. Direct "Cinex_rc tip details:" line se username nikalna
-                if not depositor_id:
-                    m_sender = re.search(r"^@?([A-Za-z0-9_]{3,32})\s+tip\s+details", raw_text.strip(), re.I)
-                    if m_sender:
-                        uname = m_sender.group(1).lower()
-                        if uname != my_uname:
-                            udoc = await find_user_by_arg(uname)
-                            if udoc:
-                                depositor_id = udoc["user_id"]
-                            else:
-                                try:
-                                    ent_obj = await client.get_entity(uname)
-                                    depositor_id = ent_obj.id
-                                except Exception:
-                                    pass
-
-                if not depositor_id:
-                    logging.warning(f"[CWallet Skip] Depositor ID nahi mila: {raw_text!r}")
+                if not depositor_id or depositor_id == my_id:
+                    logging.warning(f"[CWallet Skip] Valid depositor nahi mila: {raw_text!r}")
                     return
 
+                # 4. Duplicate check & Balance credit
                 tx_key = f"cw_dep_{event.chat_id}_{event.id}"
                 try:
                     await cwallet_tx_col.insert_one(
