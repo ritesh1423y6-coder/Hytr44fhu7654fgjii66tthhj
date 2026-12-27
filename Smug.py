@@ -4494,7 +4494,7 @@ async def post_init(application: Application):
     asyncio.create_task(auto_deposit_poller(application.bot))
     asyncio.create_task(log_worker(application.bot))
     asyncio.create_task(gift_bot_poller())
-        asyncio.create_task(race_watcher(application.bot))
+    asyncio.create_task(race_watcher(application.bot))
 
     app = web.Application()
     app.router.add_get("/", lambda request: web.Response(text="Smug Games Bot is running!"))
