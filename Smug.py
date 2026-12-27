@@ -132,6 +132,11 @@ EMOJI_IDS = {
     "point":    ("5415758949129404605", "👉"),
     "gear":     ("5812216909092887942", "⚙️"),
     "draw":     ("5348262863762890787", "🤝"),
+    "r1": ("5440539497383087970", "🥇"),
+    "r2": ("5447203607294265305", "🥈"),
+    "r3": ("5453902265922376865", "🥉"),
+    "r4": ("5474457803307359926", "4️⃣"),
+    "r5": ("5348041191910808740", "5️⃣"),
 }
 
 GAMES = {
@@ -436,6 +441,7 @@ async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=Non
         return await bot.send_message(
             chat_id=chat_id,
             text=text,
+            parse_mode=ParseMode.HTML,
             reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id,
         )
@@ -446,6 +452,7 @@ async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=Non
                 return await LOAD_HELPER_BOT.send_message(
                     chat_id=chat_id,
                     text=text,
+                    parse_mode=ParseMode.HTML,
                     reply_markup=reply_markup,
                     reply_to_message_id=reply_to_message_id,
                 )
@@ -455,6 +462,7 @@ async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=Non
         return await bot.send_message(
             chat_id=chat_id,
             text=text,
+            parse_mode=ParseMode.HTML,
             reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id,
         )
@@ -961,6 +969,22 @@ TEXTS = {
             f"{pe('user')} <b>To:</b> {{receiver}}\n"
             f"{pe('wallet')} <b>Amount:</b> <code>{{amount}}</code>"
         ),
+        # --- Race ---
+        "race_title": f"{pe('trophy')} <b>Smug Games — $10 Race</b>",
+        "race_no_active": (
+            f"{pe('trophy')} <b>Smug Games — $10 Race</b>\n\n"
+            "<blockquote>No active race right now. Check <b>Event History</b> below for past winners!</blockquote>"
+        ),
+        "race_body": (
+            f"{pe('trophy')} <b>Smug Games — $10 Race</b>\n\n"
+            "<blockquote>{board}</blockquote>\n\n"
+            f"{pe('clock')} <b>Ends in:</b> <code>{{time_left}}</code>\n"
+            f"{pe('wallet')} <b>Prizes:</b> 1st <code>$5</code> • 2nd <code>$3</code> • 3rd <code>$2</code>"
+        ),
+        "race_empty_board": "No wagers yet. Play PvP games to enter the Top 5!",
+        "btn_event_history": "Event History",
+        "race_history_title": f"{pe('list')} <b>Race Event History</b>\n\n",
+        "race_no_history": f"{pe('list')} <b>Race Event History</b>\n\n<blockquote>No completed races yet.</blockquote>",
     },
     "ru": {
         "force_join": (
@@ -1207,8 +1231,25 @@ TEXTS = {
             f"{pe('user')} <b>Кому:</b> {{receiver}}\n"
             f"{pe('wallet')} <b>Сумма:</b> <code>{{amount}}</code>"
         ),
+        # --- Race ---
+        "race_title": f"{pe('trophy')} <b>Smug Games — Гонка на $10</b>",
+        "race_no_active": (
+            f"{pe('trophy')} <b>Smug Games — Гонка на $10</b>\n\n"
+            "<blockquote>Сейчас нет активной гонки. Нажмите <b>История событий</b> ниже, чтобы увидеть прошлых победителей!</blockquote>"
+        ),
+        "race_body": (
+            f"{pe('trophy')} <b>Smug Games — Гонка на $10</b>\n\n"
+            "<blockquote>{board}</blockquote>\n\n"
+            f"{pe('clock')} <b>До конца:</b> <code>{{time_left}}</code>\n"
+            f"{pe('wallet')} <b>Призы:</b> 1-е <code>$5</code> • 2-е <code>$3</code> • 3-е <code>$2</code>"
+        ),
+        "race_empty_board": "Ставок пока нет. Играйте в PvP игры, чтобы попасть в Топ 5!",
+        "btn_event_history": "История событий",
+        "race_history_title": f"{pe('list')} <b>История гонок</b>\n\n",
+        "race_no_history": f"{pe('list')} <b>История гонок</b>\n\n<blockquote>Завершённых гонок пока нет.</blockquote>",
     },
 }
+
 
 def t(lang: str, key: str, **kwargs) -> str:
     lang = lang if lang in TEXTS else "en"
@@ -1229,7 +1270,7 @@ settings_col = db["settings"]
 cwallet_tx_col = db["cwallet_tx"]
 cheques_col = db["cheques"]
 pending_gifts_col = db["pending_gifts"]
-
+races_col = db["races"] 
 
 async def get_or_create_user(user_id: int, username: str = "", full_name: str = "") -> dict:
     user = await users_col.find_one({"user_id": user_id})
@@ -3440,6 +3481,154 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         asyncio.create_task(auto_roll_watcher(bot, game_id, 1))
         return
 
+    # --- RACE EVENT HISTORY & BACK ---
+    if data.startswith("race_hist:"):
+        owner_id = int(data.split(":")[1])
+        if u.id != owner_id:
+            await query.answer("❌ Not your menu!", show_alert=True)
+            return
+        user = await get_or_create_user(u.id)
+        lang = user.get("lang") or "en"
+        past_races = await races_col.find({"status": "ended"}).sort("ended_at", -1).to_list(length=5)
+        kb = InlineKeyboardMarkup([[styled_btn(t(lang, "btn_back"), callback_data=f"race_back:{u.id}", emoji_key="back")]])
+
+        if not past_races:
+            await query.message.edit_text(t(lang, "race_no_history"), reply_markup=kb)
+            await query.answer()
+            return
+
+        blocks = []
+        medals = [pe("r1"), pe("r2"), pe("r3")]
+        for r in past_races:
+            dt = r.get("ended_at") or r.get("ends_at")
+            dt_str = dt.strftime("%d %b %Y") if isinstance(dt, datetime) else ""
+            if r.get("payout_status") == "credited":
+                status_tag = f"{pe('check')} Credited"
+            elif r.get("payout_status") == "not_credited":
+                status_tag = f"{pe('cross')} Not Credited"
+            else:
+                status_tag = f"{pe('clock')} Pending"
+
+            w_lines = []
+            for w in r.get("winners", []):
+                m = medals[w["rank"] - 1] if w["rank"] <= 3 else f"{w['rank']}."
+                w_lines.append(f"{m} {html.escape(w['name'])} — <b>+${w['prize']:g}</b>")
+            w_txt = "\n".join(w_lines) if w_lines else "No winners"
+            blocks.append(f"<blockquote>{pe('trophy')} <b>$10 Race ({dt_str})</b> • {status_tag}\n{w_txt}</blockquote>")
+
+        await query.message.edit_text(t(lang, "race_history_title") + "\n\n".join(blocks), reply_markup=kb)
+        await query.answer()
+        return
+
+    if data.startswith("race_back:"):
+        owner_id = int(data.split(":")[1])
+        if u.id != owner_id:
+            await query.answer("❌ Not your menu!", show_alert=True)
+            return
+        user = await get_or_create_user(u.id)
+        lang = user.get("lang") or "en"
+        kb = InlineKeyboardMarkup(
+            [[styled_btn(t(lang, "btn_event_history"), callback_data=f"race_hist:{u.id}", emoji_key="list", color="primary")]]
+        )
+        active = await races_col.find_one({"status": "active"})
+        if not active:
+            await query.message.edit_text(t(lang, "race_no_active"), reply_markup=kb)
+        else:
+            top5 = await get_race_top5(active["started_at"], active["ends_at"])
+            await query.message.edit_text(
+                t(lang, "race_body", board=format_race_board(top5, lang), time_left=format_time_left(active["ends_at"])),
+                reply_markup=kb,
+            )
+        await query.answer()
+        return
+
+    # --- ADMIN RACE PAYOUT: STEP 1 (Credit / Not Credited) ---
+    if data.startswith("race_act:"):
+        if not is_admin(u.id):
+            await query.answer("Admin only!", show_alert=True)
+            return
+        _, race_id, action = data.split(":")
+        race = await races_col.find_one({"race_id": race_id})
+        if not race or race.get("payout_status") != "pending":
+            await query.answer("❌ Already processed!", show_alert=True)
+            return
+
+        label = "Funds Credit" if action == "credit" else "Not Credited"
+        kb = InlineKeyboardMarkup(
+            [
+                [
+                    styled_btn("All Users", callback_data=f"race_notify:{race_id}:{action}:all", emoji_key="megaph", color="success"),
+                    styled_btn("Not", callback_data=f"race_notify:{race_id}:{action}:no", emoji_key="cross", color="danger"),
+                ]
+            ]
+        )
+        await query.message.edit_text(
+            f"{pe('gear')} <b>Selected: {label}</b> (<code>{race_id}</code>)\n\n"
+            "Kya <b>All Users</b> ko notify / announce karna hai?",
+            reply_markup=kb,
+        )
+        await query.answer()
+        return
+
+    # --- ADMIN RACE PAYOUT: STEP 2 (All Users / Not) ---
+    if data.startswith("race_notify:"):
+        if not is_admin(u.id):
+            await query.answer("Admin only!", show_alert=True)
+            return
+        _, race_id, action, notify_mode = data.split(":")
+        new_status = "credited" if action == "credit" else "not_credited"
+
+        race = await races_col.find_one_and_update(
+            {"race_id": race_id, "payout_status": "pending"},
+            {"$set": {"payout_status": new_status, "processed_by": u.id, "processed_at": datetime.now(timezone.utc)}},
+            return_document=True,
+        )
+        if not race:
+            await query.answer("❌ Already processed!", show_alert=True)
+            return
+
+        winners = race.get("winners", [])
+        if action == "credit":
+            for w in winners:
+                if w["prize"] > 0:
+                    await users_col.update_one({"user_id": w["user_id"]}, {"$inc": {"balance": float(w["prize"])}})
+
+        status_line = "✅ Funds Credited to Winners!" if action == "credit" else "❌ Marked as Not Credited."
+        board_txt = format_race_board(race.get("top5", winners), "en")
+
+        await query.message.edit_text(
+            f"{pe('trophy')} <b>$10 Race Finalized</b> (<code>{race_id}</code>)\n"
+            f"<b>Status:</b> {status_line}\n"
+            f"<b>Notify All Users:</b> {'Yes' if notify_mode == 'all' else 'No'}\n\n"
+            f"<blockquote>{board_txt}</blockquote>"
+        )
+        await query.answer("✅ Done!")
+
+        if notify_mode == "all":
+            announce_text = (
+                f"{pe('trophy')} <b>Smug Games — $10 Race Ended!</b>\n\n"
+                f"<blockquote>{board_txt}</blockquote>\n\n"
+                f"{pe('check') if action == 'credit' else pe('megaph')} <b>{status_line}</b>"
+            )
+            # Group me announce karo
+            try:
+                await smart_send_message(bot, GROUP_ID, announce_text)
+            except Exception:
+                pass
+            # All users ko DM bhejo (background me)
+            async def _broadcast_race_result():
+                async for usr in users_col.find({}, {"user_id": 1}):
+                    try:
+                        await bot.send_message(usr["user_id"], text=announce_text, parse_mode=ParseMode.HTML)
+                        await asyncio.sleep(0.05)
+                    except RetryAfter as e:
+                        await asyncio.sleep(e.retry_after)
+                    except Exception:
+                        pass
+            asyncio.create_task(_broadcast_race_result())
+        return
+
+
     # --- BROADCAST CALLBACKS ---
     if data.startswith("bc:"):
         if not is_admin(u.id):
@@ -4054,6 +4243,191 @@ async def admin_broadcast_start(update: Update, context: ContextTypes.DEFAULT_TY
         reply_markup=broadcast_panel_kb(),
     )
 
+# ==============================================================================
+# 17B. $10 RACE SYSTEM (3 DAYS, AUTO-END, ADMIN CREDIT APPROVAL & HISTORY)
+# ==============================================================================
+
+RACE_PRIZES = [5.0, 3.0, 2.0]  # 1st: $5, 2nd: $3, 3rd: $2
+RACE_DURATION_DAYS = 3
+
+
+def format_time_left(ends_at: datetime) -> str:
+    now = datetime.now(timezone.utc)
+    if ends_at.tzinfo is None:
+        ends_at = ends_at.replace(tzinfo=timezone.utc)
+    diff = int((ends_at - now).total_seconds())
+    if diff <= 0:
+        return "0m"
+    days, rem = divmod(diff, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins, _ = divmod(rem, 60)
+    parts = []
+    if days:
+        parts.append(f"{days}d")
+    if hours:
+        parts.append(f"{hours}h")
+    parts.append(f"{mins}m")
+    return " ".join(parts)
+
+
+async def get_race_top5(started_at: datetime, ends_at: datetime) -> list[dict]:
+    """Calculates Top 5 wagered players from finished games during the race window."""
+    cursor = games_col.find(
+        {
+            "status": "finished",
+            "finished_at": {"$gte": started_at, "$lte": ends_at},
+        },
+        {"p1_id": 1, "p2_id": 1, "p1_name": 1, "p2_name": 1, "bet": 1},
+    )
+    wagers: dict[int, float] = {}
+    names: dict[int, str] = {}
+
+    async for gm in cursor:
+        bet = float(gm.get("bet", 0.0))
+        if bet <= 0:
+            continue
+        p1, p2 = gm.get("p1_id"), gm.get("p2_id")
+        if p1:
+            wagers[p1] = wagers.get(p1, 0.0) + bet
+            names[p1] = gm.get("p1_name") or names.get(p1, "Player")
+        if p2:
+            wagers[p2] = wagers.get(p2, 0.0) + bet
+            names[p2] = gm.get("p2_name") or names.get(p2, "Player")
+
+    sorted_players = sorted(wagers.items(), key=lambda x: x[1], reverse=True)[:5]
+    top_list = []
+    for idx, (uid, total_wager) in enumerate(sorted_players):
+        prize = RACE_PRIZES[idx] if idx < len(RACE_PRIZES) else 0.0
+        top_list.append(
+            {
+                "rank": idx + 1,
+                "user_id": uid,
+                "name": names.get(uid, "Player"),
+                "wagered": round(total_wager, 2),
+                "prize": prize,
+            }
+        )
+    return top_list
+
+
+def format_race_board(top5: list[dict], lang: str) -> str:
+    if not top5:
+        return t(lang, "race_empty_board")
+    medals = [pe("r1"), pe("r2"), pe("r3"), pe("r4"), pe("r5")]
+    lines = []
+    for p in top5:
+        medal = medals[p["rank"] - 1]
+        name = html.escape(p["name"])
+        prize_tag = f"  ➜  <b>+${p['prize']:g}</b>" if p["prize"] > 0 else ""
+        lines.append(f"{medal} <b>{name}</b> — <code>${p['wagered']:,.2f}</code>{prize_tag}")
+    return "\n".join(lines)
+
+
+async def admin_start_race(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    active = await races_col.find_one({"status": "active"})
+    if active:
+        await update.message.reply_text(
+            f"{pe('cross')} Ek race already active hai (ID: <code>{active['race_id']}</code>).\n"
+            f"Ends in: <code>{format_time_left(active['ends_at'])}</code>"
+        )
+        return
+
+    from datetime import timedelta
+    now = datetime.now(timezone.utc)
+    ends_at = now + timedelta(days=RACE_DURATION_DAYS)
+    race_id = uuid.uuid4().hex[:8]
+
+    await races_col.insert_one(
+        {
+            "race_id": race_id,
+            "title": "Smug Games — $10 Race",
+            "prize_pool": 10.0,
+            "started_at": now,
+            "ends_at": ends_at,
+            "status": "active",
+            "payout_status": "pending",  # pending / credited / not_credited
+            "winners": [],
+        }
+    )
+    await update.message.reply_text(
+        f"{pe('check')} <b>$10 Race Started!</b>\n\n"
+        f"<blockquote>{pe('clock')} <b>Duration:</b> 3 Days\n"
+        f"{pe('trophy')} <b>Prizes:</b> 1st <code>$5</code> | 2nd <code>$3</code> | 3rd <code>$2</code>\n"
+        f"{pe('list')} <b>Race ID:</b> <code>{race_id}</code></blockquote>"
+    )
+
+
+async def handle_race_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user or not is_allowed_chat(update.effective_chat):
+        return
+    u = update.effective_user
+    user = await get_or_create_user(u.id, u.username, u.full_name)
+    lang = user.get("lang") or "en"
+
+    kb = InlineKeyboardMarkup(
+        [[styled_btn(t(lang, "btn_event_history"), callback_data=f"race_hist:{u.id}", emoji_key="list", color="primary")]]
+    )
+
+    active = await races_col.find_one({"status": "active"})
+    if not active:
+        await update.message.reply_text(t(lang, "race_no_active"), reply_markup=kb)
+        return
+
+    top5 = await get_race_top5(active["started_at"], active["ends_at"])
+    board = format_race_board(top5, lang)
+    time_left = format_time_left(active["ends_at"])
+
+    await update.message.reply_text(
+        t(lang, "race_body", board=board, time_left=time_left),
+        reply_markup=kb,
+    )
+
+
+async def race_watcher(bot: Bot):
+    """Checks every 30s if the 3-day race has ended, auto-closes it, and asks Admin for payout permission."""
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            ended_race = await races_col.find_one_and_update(
+                {"status": "active", "ends_at": {"$lte": now}},
+                {"$set": {"status": "ended", "ended_at": now}},
+                return_document=True,
+            )
+            if ended_race:
+                race_id = ended_race["race_id"]
+                top5 = await get_race_top5(ended_race["started_at"], ended_race["ends_at"])
+                winners = [p for p in top5 if p["prize"] > 0]
+
+                await races_col.update_one(
+                    {"race_id": race_id},
+                    {"$set": {"winners": winners, "top5": top5}},
+                )
+
+                board_txt = format_race_board(top5, "en")
+                admin_text = (
+                    f"{pe('trophy')} <b>Race Ended — $10 Race</b> (<code>{race_id}</code>)\n\n"
+                    f"<blockquote>{board_txt}</blockquote>\n\n"
+                    f"{pe('gear')} <b>Admin Action Required:</b>\n"
+                    "Kya winners ko funds credit karne hain?"
+                )
+                kb = InlineKeyboardMarkup(
+                    [
+                        [
+                            styled_btn("Credit Funds", callback_data=f"race_act:{race_id}:credit", emoji_key="check", color="success"),
+                            styled_btn("Not Credited", callback_data=f"race_act:{race_id}:skip", emoji_key="cross", color="danger"),
+                        ]
+                    ]
+                )
+                for oid in OWNER_IDS:
+                    try:
+                        await smart_send_message(bot, oid, admin_text, reply_markup=kb)
+                    except Exception as e:
+                        logging.warning(f"Failed to notify owner {oid} for race end: {e}")
+        except Exception as e:
+            logging.error(f"race_watcher error: {e}")
+        await asyncio.sleep(30)
 
 # ==============================================================================
 # 18. POST INIT & MAIN
@@ -4100,6 +4474,7 @@ async def post_init(application: Application):
         [
             BotCommand("start", "Start Smug Games Bot"),
             BotCommand("games", "List all available PvP games"),
+                        BotCommand("race", "View active $10 Race & Event History"),
             BotCommand("cheque", "Create & manage cheques"),
             BotCommand("cancel", "Cancel your waiting match & refund"),
             BotCommand("profile", "View your Player Profile Card"),
@@ -4119,6 +4494,7 @@ async def post_init(application: Application):
     asyncio.create_task(auto_deposit_poller(application.bot))
     asyncio.create_task(log_worker(application.bot))
     asyncio.create_task(gift_bot_poller())
+        asyncio.create_task(race_watcher(application.bot))
 
     app = web.Application()
     app.router.add_get("/", lambda request: web.Response(text="Smug Games Bot is running!"))
@@ -4151,6 +4527,7 @@ def main():
 
     # Admin & Core Commands
     app.add_handler(CommandHandler("start", cmd_start))
+    app.add_handler(CommandHandler("startrace", admin_start_race))
     app.add_handler(CommandHandler("sendteddy", admin_send_teddy))
     app.add_handler(CommandHandler("addphoto", admin_add_photo))
     app.add_handler(CommandHandler("addadmin", admin_add_admin))
@@ -4164,6 +4541,7 @@ def main():
     app.add_handler(CommandHandler("broadcast", admin_broadcast_start))
 
     # User Commands (with or without /)
+    app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(race|гонка)(@\w+)?$"), handle_race_cmd))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(cheque|check|чек)(@\w+)?$"), handle_cheque_cmd))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(games|игры)(@\w+)?$"), handle_games_list))
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(cancel|отмена)(@\w+)?$"), handle_cancel_cmd))
