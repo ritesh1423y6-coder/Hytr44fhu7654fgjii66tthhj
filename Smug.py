@@ -2,11 +2,12 @@ import asyncio
 import html
 import io
 import logging
+import math
 import os
 import random
 import re
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 import aiohttp
@@ -39,8 +40,11 @@ from telegram.ext import (
 )
 from telethon import TelegramClient, events
 from telethon.sessions import StringSession
-from telethon.tl.types import MessageEntityMention, MessageEntityMentionName, MessageEntityTextUrl
-
+from telethon.tl.types import (
+    MessageEntityMention,
+    MessageEntityMentionName,
+    MessageEntityTextUrl,
+)
 
 # ================= PYDROID 3 / ANDROID DNS FIX =================
 try:
@@ -54,10 +58,10 @@ except Exception:
 # ==============================================================================
 
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "9197645627:AAFj1G_9hGE-oNH-FwPMnVKbdcqDWxlCBxs")
-HELPER_BOT_TOKEN = os.environ.get("HELPER_BOT_TOKEN", "8972071288:AAGnK0eqiUsR8wqchEdFU7A2akY9ey2eM7I")  # Log Helper Bot
-LOAD_HELPER_BOT_TOKEN = os.environ.get("LOAD_HELPER_BOT_TOKEN", "9169779260:AAGpfKDk0qPNnvpF1bz5ePGJnxZQ_D9Htw0")       # Load/Failover Helper Bot
-GIFT_BOT_TOKEN = os.environ.get("GIFT_BOT_TOKEN", "9276888973:AAFCH80lHNC9mO4dQl5fE93CTJgx4bSJi9w")                            # Gift Bot (/sendteddy)
-GIFT_BOT_USERNAME = "Redcube_giftbot"  # Bina @ ke apna gift bot username
+HELPER_BOT_TOKEN = os.environ.get("HELPER_BOT_TOKEN", "8972071288:AAGnK0eqiUsR8wqchEdFU7A2akY9ey2eM7I")
+LOAD_HELPER_BOT_TOKEN = os.environ.get("LOAD_HELPER_BOT_TOKEN", "9169779260:AAGpfKDk0qPNnvpF1bz5ePGJnxZQ_D9Htw0")
+GIFT_BOT_TOKEN = os.environ.get("GIFT_BOT_TOKEN", "9276888973:AAFCH80lHNC9mO4dQl5fE93CTJgx4bSJi9w")
+GIFT_BOT_USERNAME = "Redcube_giftbot"
 
 # Telethon Userbot API Credentials
 API_ID = int(os.environ.get("API_ID", "32598458"))
@@ -91,13 +95,17 @@ XROCKET_API_KEY = os.environ.get(
 XROCKET_BASE_URL = "https://pay.api.xrocket.exchange/api/v1"
 XROCKET_CURRENCY = "USDT"
 APP_NAME = "Smug Store"
+
 MIN_DEPOSIT = 0.1
 MIN_WITHDRAW = 1.0
 MIN_CHEQUE = 0.1
+MIN_BET = 0.1
+ADMIN_APPROVE_WITHDRAW_LIMIT = 50.0  # > $50 requires admin approval
 
 PAYOUT_MULTIPLIER = 1.9
-MAX_ACTIVE_GAMES = 2
-AUTO_ROLL_SECONDS = 300  # 5 minutes
+MAX_ACTIVE_GAMES = 1   # 1 user = max 1 active game
+MAX_GROUP_GAMES = 2    # Group = max 2 active games at once
+AUTO_ROLL_SECONDS = 40 # 5 minutes
 
 # ==============================================================================
 # 2. PREMIUM EMOJI IDs
@@ -132,11 +140,11 @@ EMOJI_IDS = {
     "point":    ("5415758949129404605", "👉"),
     "gear":     ("5812216909092887942", "⚙️"),
     "draw":     ("5348262863762890787", "🤝"),
-    "r1": ("5440539497383087970", "🥇"),
-    "r2": ("5447203607294265305", "🥈"),
-    "r3": ("5453902265922376865", "🥉"),
-    "r4": ("5474457803307359926", "4️⃣"),
-    "r5": ("5348041191910808740", "5️⃣"),
+    "r1":       ("5440539497383087970", "🥇"),
+    "r2":       ("5447203607294265305", "🥈"),
+    "r3":       ("5453902265922376865", "🥉"),
+    "r4":       ("5474457803307359926", "4️⃣"),
+    "r5":       ("5348041191910808740", "5️⃣"),
 }
 
 GAMES = {
@@ -272,43 +280,35 @@ async def xrocket_transfer(tg_user_id: int, amount: float, transfer_id: str) -> 
             return data
         return {"_status": resp.status, "data": data}
 
+
 async def send_new_50_star_teddy(target_user_id: int) -> tuple[bool, str]:
-    """Uses GIFT_BOT_TOKEN to fetch the new 50-star Teddy gift and send it."""
     if not GIFT_BOT_TOKEN or GIFT_BOT_TOKEN == "YAHAN_GIFT_BOT_TOKEN_DAALO":
         return False, "GIFT_BOT_TOKEN configured nahi hai."
 
     session = await get_http_session()
     base = f"https://api.telegram.org/bot{GIFT_BOT_TOKEN}"
 
-    # 1. Fetch available gifts
     async with session.get(f"{base}/getAvailableGifts", timeout=15) as resp:
         data = await resp.json()
         if not data.get("ok"):
             return False, data.get("description", "getAvailableGifts failed")
 
     gifts = data.get("result", {}).get("gifts", [])
-    # Filter for 50-star Teddy (🧸) gifts; prefer newest/limited one if multiple
     teddy_50 = [
         g for g in gifts
         if g.get("star_count") == 50 and (g.get("sticker", {}).get("emoji") == "🧸")
     ]
     if not teddy_50:
-        # Fallback: any 50-star limited/new gift
         teddy_50 = [g for g in gifts if g.get("star_count") == 50]
 
     if not teddy_50:
         return False, "50 Stars wala new Teddy gift available list me nahi mila."
 
-    # Prefer limited/new edition (usually has total_count or is last in list)
     limited = [g for g in teddy_50 if g.get("total_count")]
     chosen_gift = limited[-1] if limited else teddy_50[-1]
     gift_id = chosen_gift["id"]
 
-    # 2. Send the gift
-    payload = {
-        "user_id": target_user_id,
-        "gift_id": gift_id,
-    }
+    payload = {"user_id": target_user_id, "gift_id": gift_id}
     async with session.post(f"{base}/sendGift", json=payload, timeout=15) as resp:
         res = await resp.json()
         if res.get("ok"):
@@ -327,6 +327,7 @@ async def gift_bot_send_msg(chat_id: int, text: str):
         )
     except Exception as e:
         logging.warning(f"Gift bot sendMessage failed: {e}")
+
 
 async def gift_bot_poller():
     if not GIFT_BOT_TOKEN or GIFT_BOT_TOKEN == "YAHAN_GIFT_BOT_TOKEN_DAALO":
@@ -412,9 +413,29 @@ async def gift_bot_poller():
             logging.error(f"Gift Bot poller error: {e}")
             await asyncio.sleep(3)
 
+
 # ==============================================================================
-# 4. HELPER FUNCTIONS, LOAD HELPER & LOG HELPER
+# 4. HELPER FUNCTIONS, SANITIZER, LOAD HELPER & LOG HELPER
 # ==============================================================================
+
+def parse_amount(raw: str, min_val: float = 0.01, max_val: float = 1_000_000.0) -> Optional[float]:
+    """Blocks nan, inf, -inf, negative numbers, and non-numeric strings."""
+    if not raw or not isinstance(raw, str):
+        return None
+    cleaned = raw.strip().replace(",", ".")
+    if not re.fullmatch(r"\d+(?:\.\d+)?", cleaned):
+        return None
+    try:
+        val = float(cleaned)
+        if not math.isfinite(val):
+            return None
+        val = round(val, 2)
+        if val < min_val or val > max_val:
+            return None
+        return val
+    except (ValueError, TypeError):
+        return None
+
 
 def pe(key: str) -> str:
     eid, fallback = EMOJI_IDS.get(key, ("0", ""))
@@ -432,23 +453,32 @@ def safe_log_name(name: str) -> str:
     return html.escape(clean or "Player")
 
 
-async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=None, reply_to_message_id: Optional[int] = None):
+async def smart_send_message(
+    bot: Bot,
+    chat_id: int,
+    text: str,
+    reply_markup=None,
+    reply_to_message_id: Optional[int] = None,
+):
     """
-    Sends message via main bot; if Telegram rate-limits (RetryAfter / heavy load),
-    automatically fails over to LOAD_HELPER_BOT so gameplay stays smooth.
+    Fast send via main bot; if Telegram rate-limits (RetryAfter) OR sending takes >2.5s
+    (heavy load), automatically fails over to LOAD_HELPER_BOT with HTML parse mode.
     """
     try:
-        return await bot.send_message(
-            chat_id=chat_id,
-            text=text,
-            parse_mode=ParseMode.HTML,
-            reply_markup=reply_markup,
-            reply_to_message_id=reply_to_message_id,
+        return await asyncio.wait_for(
+            bot.send_message(
+                chat_id=chat_id,
+                text=text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+                reply_to_message_id=reply_to_message_id,
+            ),
+            timeout=2.5,
         )
-    except RetryAfter as e:
+    except (RetryAfter, asyncio.TimeoutError) as e:
         if LOAD_HELPER_BOT:
             try:
-                logging.info(f"Main bot under load (RetryAfter {e.retry_after}s) -> using Load Helper Bot.")
+                logging.info(f"Main bot busy/slow ({type(e).__name__}) -> failover to Load Helper Bot.")
                 return await LOAD_HELPER_BOT.send_message(
                     chat_id=chat_id,
                     text=text,
@@ -458,7 +488,8 @@ async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=Non
                 )
             except Exception as he:
                 logging.warning(f"Load Helper Bot failed: {he}")
-        await asyncio.sleep(min(e.retry_after, 3) + 0.5)
+        if isinstance(e, RetryAfter):
+            await asyncio.sleep(min(e.retry_after, 2) + 0.3)
         return await bot.send_message(
             chat_id=chat_id,
             text=text,
@@ -466,10 +497,19 @@ async def smart_send_message(bot: Bot, chat_id: int, text: str, reply_markup=Non
             reply_markup=reply_markup,
             reply_to_message_id=reply_to_message_id,
         )
+    except Exception:
+        # Fallback without reply_to_message_id if replied message was deleted
+        if reply_to_message_id:
+            return await bot.send_message(
+                chat_id=chat_id,
+                text=text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=reply_markup,
+            )
+        raise
 
 
 def enqueue_log(title: str, lines: list[str], icon: str = "megaph") -> None:
-    """Only used for Game Win, Deposit, and Withdraw logs."""
     if not LOG_CHANNEL_ID:
         return
     body = "\n".join(f"┃ {line}" for line in lines)
@@ -504,7 +544,6 @@ def log_game_result(game_name: str, game_key: str, winner_name: str, loser_name:
 async def log_worker(main_bot) -> None:
     if HELPER_BOT_TOKEN and HELPER_BOT_TOKEN != "YAHAN_HELPER_BOT_TOKEN_DAALO":
         log_bot = Bot(token=HELPER_BOT_TOKEN)
-
         await log_bot.initialize()
         logging.info("Log Helper Bot initialized.")
     else:
@@ -521,7 +560,6 @@ async def log_worker(main_bot) -> None:
             except RetryAfter as e:
                 await asyncio.sleep(e.retry_after + 0.5)
                 await log_bot.send_message(chat_id=LOG_CHANNEL_ID, text=entry, parse_mode=ParseMode.HTML)
-
             except Exception as e:
                 logging.warning(f"Log channel send failed: {e}")
             await asyncio.sleep(0.35)
@@ -736,6 +774,8 @@ TEXTS = {
         "btn_deposit": "Deposit",
         "btn_withdraw": "Withdraw",
         "not_joined_alert": "❌ You haven't joined both the channel and group yet!",
+        "invalid_amount": f"{pe('cross')} <b>Invalid amount!</b> Please enter a valid number.",
+        "min_bet_err": f"{pe('cross')} Minimum bet is <code>{MIN_BET}</code> {XROCKET_CURRENCY}.",
         "start_msg": (
             f"{pe('welcome')} <b>Smug Games — PvP Bot</b>\n\n"
             f"Play real-time <b>1v1 PvP Games</b> and win <b>{PAYOUT_MULTIPLIER}x</b> on every victory!\n\n"
@@ -746,6 +786,7 @@ TEXTS = {
             f"• {pe('football')} <code>/football amount</code> — Football\n"
             f"• {pe('bowl')} <code>/bowl amount</code> — Bowling</blockquote>\n\n"
             f"{pe('fire')} <b>Wallet & Commands:</b>\n"
+            f"• <code>/race</code> — $10 Race & Event History\n"
             f"• <code>/cheque</code> — Create & manage cheques\n"
             f"• <code>/cancel</code> — Cancel waiting match & refund\n"
             f"• <code>/profile</code> / <code>stats</code> — Player Profile Card\n"
@@ -760,8 +801,8 @@ TEXTS = {
             f"• {pe('bask')} <b>Basketball</b> — <code>/bask amount</code> (0/1)\n"
             f"• {pe('football')} <b>Football</b> — <code>/football amount</code> (0/1)\n"
             f"• {pe('bowl')} <b>Bowling</b> — <code>/bowl amount</code> (1–6)</blockquote>\n\n"
-            f"{pe('fire')} <b>Quick:</b> <code>/dice 10 2d3w</code> | Add <code>c</code> for Crazy Mode!\n"
-            f"{pe('trophy')} <b>Win Payout:</b> <b>{PAYOUT_MULTIPLIER}x</b>"
+            f"{pe('fire')} <b>Quick:</b> <code>/dice all</code> | <code>/dice half</code> | <code>/dice 10 2d3w c</code>\n"
+            f"{pe('trophy')} <b>Win Payout:</b> <b>{PAYOUT_MULTIPLIER}x</b> | <b>Min Bet:</b> <code>{MIN_BET}</code>"
         ),
         "play_in_group_only": (
             f"{pe('group')} <b>Games can only be played in our official group!</b>\n\n"
@@ -809,7 +850,7 @@ TEXTS = {
         "btn_pay": "Pay",
         "btn_change_amt": "Change amount",
         "btn_back": "< Back",
-        "invalid_dep_amt": f"{pe('cross')} Minimum deposit is <code>{MIN_DEPOSIT}</code> {XROCKET_CURRENCY}. Send a valid number:",
+        "invalid_dep_amt": f"{pe('cross')} Invalid amount! Minimum deposit is <code>{MIN_DEPOSIT}</code> {XROCKET_CURRENCY}.",
         "dep_success": (
             f"{pe('check')} <b>Deposit Confirmed!</b>\n\n"
             f"{pe('wallet')} <b>Added:</b> <code>+{{amount}}</code> {XROCKET_CURRENCY}\n"
@@ -833,8 +874,19 @@ TEXTS = {
         ),
         "wd_cwallet_offline": f"{pe('cross')} CWallet userbot is currently offline. Please contact admin.",
         "wd_cwallet_nofunds": f"{pe('cross')} CWallet reserve is currently low. Please try again later or use xRocket.",
-        "invalid_wd_amt": f"{pe('cross')} Minimum withdraw is <code>{MIN_WITHDRAW}</code> {XROCKET_CURRENCY}. Send a valid number:",
+        "invalid_wd_amt": f"{pe('cross')} Invalid amount! Minimum withdraw is <code>{MIN_WITHDRAW}</code> {XROCKET_CURRENCY}.",
         "wd_locked": f"{pe('lock')} <b>Withdraw is locked on your account!</b> Contact admin.",
+        "wd_pending_admin": (
+            f"{pe('clock')} <b>Withdrawal Pending Admin Approval</b>\n\n"
+            f"<blockquote>{pe('wallet')} <b>Amount:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
+            f"{pe('gear')} <b>Method:</b> {{method}}\n"
+            f"{pe('list')} <b>ID:</b> <code>{{wd_id}}</code></blockquote>\n\n"
+            f"Withdrawals above <b>${ADMIN_APPROVE_WITHDRAW_LIMIT:g}</b> require admin approval. You will be notified once processed."
+        ),
+        "wd_rejected_user": (
+            f"{pe('cross')} <b>Withdrawal Rejected</b>\n\n"
+            f"Your withdrawal of <code>{{amount}}</code> {XROCKET_CURRENCY} was rejected by admin and refunded to your balance."
+        ),
         "wd_success": (
             f"{pe('check')} <b>Withdrawal Sent via {{method}}!</b>\n\n"
             f"{pe('wallet')} <b>Amount:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
@@ -842,6 +894,7 @@ TEXTS = {
         ),
         "wd_failed": f"{pe('cross')} <b>Withdrawal failed:</b> {{reason}}\nYour balance has been refunded.",
         # --- Cheques ---
+        "chq_locked": f"{pe('lock')} <b>Cheques are locked on your account!</b> Contact admin.",
         "cheque_panel": (
             f"{pe('wallet')} <b>Cheques Panel</b>\n\n"
             f"<blockquote>Create single or multi-user cheques and share them anywhere!\n"
@@ -863,7 +916,7 @@ TEXTS = {
             f"{pe('wallet')} <b>Amount:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
             f"{pe('point')} How many users can collect this cheque? (Enter <code>1</code> for single or e.g. <code>5</code> for multi-cheque):"
         ),
-        "chq_invalid_amt": f"{pe('cross')} Enter a valid amount (Min: <code>{MIN_CHEQUE}</code> {XROCKET_CURRENCY}).",
+        "chq_invalid_amt": f"{pe('cross')} Invalid amount! Minimum cheque is <code>{MIN_CHEQUE}</code> {XROCKET_CURRENCY}.",
         "chq_invalid_users": f"{pe('cross')} Enter a valid number of users (1 to 1000) such that each user gets at least 0.01.",
         "chq_created": (
             f"{pe('check')} <b>Cheque Created!</b>\n\n"
@@ -896,9 +949,9 @@ TEXTS = {
         # --- Games (Quoted & Compact) ---
         "cmd_usage": (
             f"{pe('dice')} <b>Usage:</b>\n"
-            "<blockquote>• <code>/{cmd} 100</code> (Interactive)\n"
-            "• <code>/{cmd} 100 1d1w</code> (Normal)\n"
-            "• <code>/{cmd} 100 3d3w c</code> (Crazy)</blockquote>"
+            "<blockquote>• <code>/{cmd} 10</code> | <code>/{cmd} all</code> | <code>/{cmd} half</code>\n"
+            "• <code>/{cmd} 10 1d1w</code> (Normal)\n"
+            "• <code>/{cmd} 10 3d3w c</code> (Crazy)</blockquote>"
         ),
         "btn_normal": "Normal",
         "btn_crazy": "Crazy",
@@ -935,7 +988,7 @@ TEXTS = {
             f"<blockquote>{pe('user')} <b>{{p1_name}}</b> vs <b>{{p2_name}}</b>\n"
             f"{pe('wallet')} <b>Bet:</b> <code>{{bet}}</code> | {pe('trophy')} <b>Win:</b> <code>{{win}}</code>\n"
             f"{pe('dart')} <b>Target:</b> {{wins}} pts ({{rolls}} roll/round)</blockquote>\n"
-            f"{pe('point')} Both send {{raw_emoji}} (<b>{{rolls}}x</b>) | {pe('clock')} 5m auto-roll"
+            f"{pe('point')} Both send {{raw_emoji}} (<b>{{rolls}}x</b>) | {pe('clock')} 40sec auto-roll"
         ),
         "roll_remaining": f"{pe('point')} {{mention}}, <b>{{rem}}</b> roll(s) left! Send {{raw_emoji}}",
         "extra_roll_wait": f"{pe('clock')} {{mention}}, wait for {{opp_mention}} to roll.",
@@ -959,7 +1012,8 @@ TEXTS = {
         ),
         "bal_msg": f"{pe('wallet')} <b>Your Balance:</b> <code>{{balance}}</code> {XROCKET_CURRENCY}",
         "low_balance": f"{pe('cross')} Insufficient balance! Your balance: <code>{{balance}}</code>",
-        "max_games": f"{pe('cross')} You can only play <b>{MAX_ACTIVE_GAMES} games</b> at a time!",
+        "max_games": f"{pe('cross')} You can only play <b>{MAX_ACTIVE_GAMES} game</b> at a time! Finish your current match first.",
+        "group_max_games": f"{pe('clock')} Already <b>{MAX_GROUP_GAMES} games</b> are running in the group! Please wait for one to finish.",
         "match_cancelled": f"{pe('check')} Match cancelled and <code>{{bet}}</code> refunded.",
         "tip_usage": f"{pe('wallet')} Reply to a user with <code>/tip amount</code> or <code>tip amount</code>.",
         "tip_locked": f"{pe('lock')} <b>Tip is locked on your account!</b> Contact admin.",
@@ -998,6 +1052,8 @@ TEXTS = {
         "btn_deposit": "Пополнить",
         "btn_withdraw": "Вывести",
         "not_joined_alert": "❌ Вы ещё не подписались на канал и группу!",
+        "invalid_amount": f"{pe('cross')} <b>Неверная сумма!</b> Введите корректное число.",
+        "min_bet_err": f"{pe('cross')} Минимальная ставка: <code>{MIN_BET}</code> {XROCKET_CURRENCY}.",
         "start_msg": (
             f"{pe('welcome')} <b>Smug Games — PvP Bot</b>\n\n"
             f"Играйте в <b>1v1 PvP игры</b> и выигрывайте <b>{PAYOUT_MULTIPLIER}x</b>!\n\n"
@@ -1008,6 +1064,7 @@ TEXTS = {
             f"• {pe('football')} <code>/football сумма</code> — Футбол\n"
             f"• {pe('bowl')} <code>/bowl сумма</code> — Боулинг</blockquote>\n\n"
             f"{pe('fire')} <b>Кошелёк и команды:</b>\n"
+            f"• <code>/race</code> — Гонка на $10 и история\n"
             f"• <code>/cheque</code> — Создать и управлять чеками\n"
             f"• <code>/cancel</code> — Отменить игру и вернуть ставку\n"
             f"• <code>/profile</code> / <code>stats</code> — Карточка профиля\n"
@@ -1022,8 +1079,8 @@ TEXTS = {
             f"• {pe('bask')} <b>Баскетбол</b> — <code>/bask сумма</code> (0/1)\n"
             f"• {pe('football')} <b>Футбол</b> — <code>/football сумма</code> (0/1)\n"
             f"• {pe('bowl')} <b>Боулинг</b> — <code>/bowl сумма</code> (1–6)</blockquote>\n\n"
-            f"{pe('fire')} <b>Быстро:</b> <code>/dice 10 2d3w</code> | Добавьте <code>c</code> для Crazy!\n"
-            f"{pe('trophy')} <b>Выплата:</b> <b>{PAYOUT_MULTIPLIER}x</b>"
+            f"{pe('fire')} <b>Быстро:</b> <code>/dice all</code> | <code>/dice half</code> | <code>/dice 10 2d3w c</code>\n"
+            f"{pe('trophy')} <b>Выплата:</b> <b>{PAYOUT_MULTIPLIER}x</b> | <b>Мин. ставка:</b> <code>{MIN_BET}</code>"
         ),
         "play_in_group_only": (
             f"{pe('group')} <b>Играть можно только в нашей официальной группе!</b>\n\n"
@@ -1071,7 +1128,7 @@ TEXTS = {
         "btn_pay": "Оплатить",
         "btn_change_amt": "Изменить сумму",
         "btn_back": "< Назад",
-        "invalid_dep_amt": f"{pe('cross')} Минимальный депозит: <code>{MIN_DEPOSIT}</code> {XROCKET_CURRENCY}. Введите корректное число:",
+        "invalid_dep_amt": f"{pe('cross')} Неверная сумма! Минимальный депозит: <code>{MIN_DEPOSIT}</code> {XROCKET_CURRENCY}.",
         "dep_success": (
             f"{pe('check')} <b>Депозит зачислен!</b>\n\n"
             f"{pe('wallet')} <b>Пополнено:</b> <code>+{{amount}}</code> {XROCKET_CURRENCY}\n"
@@ -1095,8 +1152,19 @@ TEXTS = {
         ),
         "wd_cwallet_offline": f"{pe('cross')} CWallet юзербот сейчас не в сети. Свяжитесь с админом.",
         "wd_cwallet_nofunds": f"{pe('cross')} В резерве CWallet сейчас недостаточно средств. Попробуйте позже или выберите xRocket.",
-        "invalid_wd_amt": f"{pe('cross')} Минимальный вывод: <code>{MIN_WITHDRAW}</code> {XROCKET_CURRENCY}. Введите корректное число:",
+        "invalid_wd_amt": f"{pe('cross')} Неверная сумма! Минимальный вывод: <code>{MIN_WITHDRAW}</code> {XROCKET_CURRENCY}.",
         "wd_locked": f"{pe('lock')} <b>Вывод заблокирован на вашем аккаунте!</b> Свяжитесь с админом.",
+        "wd_pending_admin": (
+            f"{pe('clock')} <b>Вывод ожидает подтверждения админа</b>\n\n"
+            f"<blockquote>{pe('wallet')} <b>Сумма:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
+            f"{pe('gear')} <b>Способ:</b> {{method}}\n"
+            f"{pe('list')} <b>ID:</b> <code>{{wd_id}}</code></blockquote>\n\n"
+            f"Выводы свыше <b>${ADMIN_APPROVE_WITHDRAW_LIMIT:g}</b> требуют подтверждения админа. Вы получите уведомление."
+        ),
+        "wd_rejected_user": (
+            f"{pe('cross')} <b>Вывод отклонён</b>\n\n"
+            f"Ваш вывод на сумму <code>{{amount}}</code> {XROCKET_CURRENCY} отклонён админом и возвращён на баланс."
+        ),
         "wd_success": (
             f"{pe('check')} <b>Вывод отправлен через {{method}}!</b>\n\n"
             f"{pe('wallet')} <b>Сумма:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
@@ -1104,6 +1172,7 @@ TEXTS = {
         ),
         "wd_failed": f"{pe('cross')} <b>Ошибка вывода:</b> {{reason}}\nСредства возвращены на баланс.",
         # --- Cheques ---
+        "chq_locked": f"{pe('lock')} <b>Создание чеков заблокировано на вашем аккаунте!</b> Свяжитесь с админом.",
         "cheque_panel": (
             f"{pe('wallet')} <b>Панель чеков</b>\n\n"
             f"<blockquote>Создавайте обычные или мульти-чеки и делитесь ими в любом чате!\n"
@@ -1125,7 +1194,7 @@ TEXTS = {
             f"{pe('wallet')} <b>Сумма:</b> <code>{{amount}}</code> {XROCKET_CURRENCY}\n"
             f"{pe('point')} Сколько пользователей могут активировать чек? (Введите <code>1</code> или, например, <code>5</code>):"
         ),
-        "chq_invalid_amt": f"{pe('cross')} Введите корректную сумму (Мин: <code>{MIN_CHEQUE}</code> {XROCKET_CURRENCY}).",
+        "chq_invalid_amt": f"{pe('cross')} Неверная сумма! Минимальный чек: <code>{MIN_CHEQUE}</code> {XROCKET_CURRENCY}.",
         "chq_invalid_users": f"{pe('cross')} Введите число пользователей (от 1 до 1000), чтобы на каждого выходило минимум 0.01.",
         "chq_created": (
             f"{pe('check')} <b>Чек создан!</b>\n\n"
@@ -1158,9 +1227,9 @@ TEXTS = {
         # --- Games (Quoted & Compact) ---
         "cmd_usage": (
             f"{pe('dice')} <b>Использование:</b>\n"
-            "<blockquote>• <code>/{cmd} 100</code> (Интерактив)\n"
-            "• <code>/{cmd} 100 1d1w</code> (Обычный)\n"
-            "• <code>/{cmd} 100 3d3w c</code> (Crazy)</blockquote>"
+            "<blockquote>• <code>/{cmd} 10</code> | <code>/{cmd} all</code> | <code>/{cmd} half</code>\n"
+            "• <code>/{cmd} 10 1d1w</code> (Обычный)\n"
+            "• <code>/{cmd} 10 3d3w c</code> (Crazy)</blockquote>"
         ),
         "btn_normal": "Обычный",
         "btn_crazy": "Crazy",
@@ -1197,7 +1266,7 @@ TEXTS = {
             f"<blockquote>{pe('user')} <b>{{p1_name}}</b> vs <b>{{p2_name}}</b>\n"
             f"{pe('wallet')} <b>Ставка:</b> <code>{{bet}}</code> | {pe('trophy')} <b>Выигрыш:</b> <code>{{win}}</code>\n"
             f"{pe('dart')} <b>Цель:</b> {{wins}} очк. ({{rolls}} броск./раунд)</blockquote>\n"
-            f"{pe('point')} Оба отправьте {{raw_emoji}} (<b>{{rolls}}x</b>) | {pe('clock')} авто-бросок 5м"
+            f"{pe('point')} Оба отправьте {{raw_emoji}} (<b>{{rolls}}x</b>) | {pe('clock')} авто-бросок 40c"
         ),
         "roll_remaining": f"{pe('point')} {{mention}}, осталось <b>{{rem}}</b> броск(а/ов)! Отправьте {{raw_emoji}}",
         "extra_roll_wait": f"{pe('clock')} {{mention}}, подождите бросок {{opp_mention}}.",
@@ -1221,7 +1290,8 @@ TEXTS = {
         ),
         "bal_msg": f"{pe('wallet')} <b>Ваш баланс:</b> <code>{{balance}}</code> {XROCKET_CURRENCY}",
         "low_balance": f"{pe('cross')} Недостаточно средств! Ваш баланс: <code>{{balance}}</code>",
-        "max_games": f"{pe('cross')} Можно играть максимум в <b>{MAX_ACTIVE_GAMES} игры</b> одновременно!",
+        "max_games": f"{pe('cross')} Можно играть максимум в <b>{MAX_ACTIVE_GAMES} игру</b> одновременно! Сначала завершите текущую.",
+        "group_max_games": f"{pe('clock')} В группе уже идут <b>{MAX_GROUP_GAMES} игры</b>! Пожалуйста, подождите, пока одна закончится.",
         "match_cancelled": f"{pe('check')} Игра отменена, <code>{{bet}}</code> возвращены.",
         "tip_usage": f"{pe('wallet')} Ответьте на сообщение игрока: <code>/tip сумма</code> или <code>tip сумма</code>.",
         "tip_locked": f"{pe('lock')} <b>Чаевые заблокированы на вашем аккаунте!</b> Свяжитесь с админом.",
@@ -1270,7 +1340,9 @@ settings_col = db["settings"]
 cwallet_tx_col = db["cwallet_tx"]
 cheques_col = db["cheques"]
 pending_gifts_col = db["pending_gifts"]
-races_col = db["races"] 
+races_col = db["races"]
+pending_withdraws_col = db["pending_withdraws"]
+
 
 async def get_or_create_user(user_id: int, username: str = "", full_name: str = "") -> dict:
     user = await users_col.find_one({"user_id": user_id})
@@ -1292,6 +1364,12 @@ async def get_or_create_user(user_id: int, username: str = "", full_name: str = 
         )
         user["full_name"] = full_name
         user["username"] = username or ""
+
+    # Auto-heal NaN / Inf corrupted balances
+    bal = user.get("balance", 0.0)
+    if not isinstance(bal, (int, float)) or not math.isfinite(bal):
+        await users_col.update_one({"user_id": user_id}, {"$set": {"balance": 0.0}})
+        user["balance"] = 0.0
     return user
 
 
@@ -1300,6 +1378,15 @@ async def count_active_games(user_id: int) -> int:
         {
             "status": {"$in": ["waiting", "playing"]},
             "$or": [{"p1_id": user_id}, {"p2_id": user_id}],
+        }
+    )
+
+
+async def count_group_active_games(chat_id: int) -> int:
+    return await games_col.count_documents(
+        {
+            "chat_id": chat_id,
+            "status": {"$in": ["waiting", "playing"]},
         }
     )
 
@@ -1397,13 +1484,10 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                 if not any(w in low for w in ("tipped", "sent", "received", "tip", "transfer")):
                     return
 
-                # 1. Agar userbot khud tip bhej raha hai (e.g. withdraw), toh turant ignore karo
                 m_sender_line = re.search(r"^@?([A-Za-z0-9_]{3,32})\s+tip\s+details", raw_text, re.I)
                 if m_sender_line and m_sender_line.group(1).lower() == my_uname:
                     return
 
-                # 2. STRICT RECIPIENT CHECK:
-                # Format: "USDT +1 Smug00800" -> +amount ke theek baad recipient hona chahiye
                 coin = None
                 raw_amount = 0.0
                 recipient_matched = False
@@ -1416,16 +1500,14 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                     coin = m_exact.group(1).upper()
                     raw_amount = float(m_exact.group(2).replace(",", ""))
                     rec_uname = m_exact.group(3).lower()
-                    # Sirf tabhi match maano jab recipient exact userbot ho
                     if rec_uname == my_uname:
                         recipient_matched = True
                     else:
-                        return  # Kisi aur ko tip gaya hai -> ignore!
+                        return
                 else:
-                    # Fallback format: "tipped @Smug00800 1 USDT" ya "to @Smug00800"
                     m_rec_fb = re.search(r"(?:tipped|to)\s+@?([A-Za-z0-9_]{3,32})\b", raw_text, re.I)
                     if not m_rec_fb or m_rec_fb.group(1).lower() != my_uname:
-                        return  # Recipient userbot nahi hai -> ignore!
+                        return
 
                     text_clean = re.sub(r"@\w+", " ", raw_text)
                     m_amt_first = re.search(r"(?<!\w)(\d+(?:,\d{3})*(?:\.\d+)?)\s+([A-Za-z]{2,10})\b", text_clean)
@@ -1444,13 +1526,10 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                     re.I,
                 )
                 credit_amt = round(float(m_usd.group(1).replace(",", "")), 2) if m_usd else round(raw_amount, 2)
-                if credit_amt <= 0:
+                if not math.isfinite(credit_amt) or credit_amt <= 0:
                     return
 
-                # 3. Depositor (bhejne wala) nikalna
                 depositor_id = None
-
-                # 3a. "Cinex_rc tip details:" se sender username
                 if m_sender_line:
                     uname = m_sender_line.group(1).lower()
                     if uname != my_uname and uname != s_uname:
@@ -1464,13 +1543,11 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                             except Exception:
                                 pass
 
-                # 3b. Reply se
                 if not depositor_id and event.is_reply:
                     replied = await event.get_reply_message()
                     if replied and replied.sender_id and replied.sender_id not in (my_id, getattr(sender, "id", None)):
                         depositor_id = replied.sender_id
 
-                # 3c. Clickable mention / TextUrl se (first entity jo userbot na ho)
                 if not depositor_id:
                     for ent in entities:
                         if isinstance(ent, MessageEntityMentionName) and ent.user_id != my_id:
@@ -1501,7 +1578,6 @@ async def start_cwallet_userbot(session_str: str) -> tuple[bool, str]:
                     logging.warning(f"[CWallet Skip] Valid depositor nahi mila: {raw_text!r}")
                     return
 
-                # 4. Duplicate check & Balance credit
                 tx_key = f"cw_dep_{event.chat_id}_{event.id}"
                 try:
                     await cwallet_tx_col.insert_one(
@@ -1687,6 +1763,10 @@ async def handle_cheque_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if context.user_data is not None:
         context.user_data.pop("state", None)
 
+    if user.get("withdraw_locked"):
+        await update.message.reply_text(t(lang, "chq_locked"))
+        return
+
     await update.message.reply_text(
         t(lang, "cheque_panel", bot_user=BOT_USERNAME, balance=round(user.get("balance", 0.0), 2)),
         reply_markup=cheque_panel_kb(u.id, lang),
@@ -1745,7 +1825,6 @@ async def claim_cheque_by_code(bot: Bot, chat_id: int, claimer, code: str):
         t(lang, "chq_claimed_you", amount=per_claim, balance=round(res["balance"], 2)),
     )
 
-    # Notify creator in creator's language (EN / RU)
     creator_id = chq["creator_id"]
     if creator_id != claimer.id:
         creator_doc = await users_col.find_one({"user_id": creator_id})
@@ -1779,10 +1858,25 @@ async def handle_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE
     u = iq.from_user
     user = await get_or_create_user(u.id, u.username or "", u.full_name or "Player")
     lang = user.get("lang") or "en"
+
+    if user.get("withdraw_locked"):
+        await iq.answer(
+            [
+                InlineQueryResultArticle(
+                    id="locked_chq",
+                    title="🔒 Account Locked",
+                    description="You cannot create or share cheques while locked.",
+                    input_message_content=InputTextMessageContent(t(lang, "chq_locked"), parse_mode=ParseMode.HTML),
+                )
+            ],
+            cache_time=1,
+            is_personal=True,
+        )
+        return
+
     q = (iq.query or "").strip()
     results = []
 
-    # 1. Check if query matches an existing active cheque code owned by user
     if q and " " not in q:
         existing = await cheques_col.find_one({"code": q, "creator_id": u.id, "status": "active"})
         if existing:
@@ -1809,15 +1903,10 @@ async def handle_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE
             await iq.answer(results, cache_time=1, is_personal=True)
             return
 
-    # 2. Inline instant cheque creation: "@bot amount [@user] [message]"
     parts = q.split()
     if parts:
-        try:
-            amt = round(float(parts[0].replace(",", ".")), 2)
-        except ValueError:
-            amt = None
-
-        if amt is not None and amt >= MIN_CHEQUE:
+        amt = parse_amount(parts[0], min_val=MIN_CHEQUE)
+        if amt is not None:
             bal = round(user.get("balance", 0.0), 2)
             if bal < amt:
                 results.append(
@@ -1871,7 +1960,6 @@ async def handle_inline_query(update: Update, context: ContextTypes.DEFAULT_TYPE
             await iq.answer(results, cache_time=1, is_personal=True)
             return
 
-    # 3. Default menu: list user's active cheques + quick syntax hint
     active_list = await cheques_col.find({"creator_id": u.id, "status": "active"}).to_list(length=10)
     for chq in active_list:
         code = chq["code"]
@@ -1917,7 +2005,7 @@ async def handle_chosen_inline_result(update: Update, context: ContextTypes.DEFA
 
     amt = draft["amount"]
     deducted = await users_col.find_one_and_update(
-        {"user_id": cir.from_user.id, "balance": {"$gte": amt}},
+        {"user_id": cir.from_user.id, "balance": {"$gte": amt}, "withdraw_locked": {"$ne": True}},
         {"$inc": {"balance": -amt}},
         return_document=True,
     )
@@ -2045,33 +2133,29 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     u = update.effective_user
     user = await get_or_create_user(u.id, u.username, u.full_name)
 
-    # Handle Cheque Deep Link: /start cheque_<code>
     if context.args and context.args[0].startswith("cheque_"):
         code = context.args[0].split("cheque_", 1)[1].strip()
         if code:
             await claim_cheque_by_code(context.bot, update.effective_chat.id, u, code)
             return
 
-    # Handle Special Gift Deep Link: /start gift_<code>
     if context.args and context.args[0].startswith("gift_"):
         code = context.args[0].split("gift_", 1)[1].strip()
         if not code:
             return
         gdoc = await pending_gifts_col.find_one({"code": code, "status": "pending"})
         if not gdoc:
-            return  # Invalid ya already claimed -> ignore
+            return
 
-        # Strict check: sirf wahi target user claim kar sake
         my_uname = (u.username or "").lstrip("@").lower()
         t_id = gdoc.get("target_id")
         t_uname = gdoc.get("target_username") or ""
 
         if t_id and u.id != t_id:
-            return  # Koi aur user hai -> ignore
+            return
         if not t_id and t_uname and my_uname != t_uname:
-            return  # Koi aur user hai -> ignore
+            return
 
-        # Double-click rokne ke liye lock karo
         locked = await pending_gifts_col.find_one_and_update(
             {"code": code, "status": "pending"},
             {"$set": {"status": "processing", "claimed_by": u.id}},
@@ -2088,7 +2172,6 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             await update.message.reply_text(t(lang, "gift_claimed_ok"))
         else:
-            # Agar stars kam hon ya koi API error aaye to wapas pending kar do
             await pending_gifts_col.update_one({"code": code}, {"$set": {"status": "pending"}})
             await update.message.reply_text(t(lang, "gift_claim_fail", reason=html.escape(info)))
         return
@@ -2174,16 +2257,13 @@ async def handle_deposit(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     parts = msg.text.strip().split()
     if len(parts) >= 2:
-        try:
-            amount = round(float(parts[1].replace(",", ".")), 2)
-            if amount < MIN_DEPOSIT:
-                await msg.reply_text(t(lang, "invalid_dep_amt"))
-                return
-            sent = await msg.reply_text(f"{pe('clock')} Creating invoice...")
-            await create_deposit_and_edit(context.bot, msg.chat_id, sent.message_id, u.id, lang, amount)
+        amount = parse_amount(parts[1], min_val=MIN_DEPOSIT)
+        if amount is None:
+            await msg.reply_text(t(lang, "invalid_dep_amt"))
             return
-        except ValueError:
-            pass
+        sent = await msg.reply_text(f"{pe('clock')} Creating invoice...")
+        await create_deposit_and_edit(context.bot, msg.chat_id, sent.message_id, u.id, lang, amount)
+        return
 
     await msg.reply_text(t(lang, "dep_choose_opt"), reply_markup=dep_options_kb(u.id))
 
@@ -2354,39 +2434,16 @@ async def handle_withdraw(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, username: str, lang: str, amount: float, method: str):
-    user = await users_col.find_one({"user_id": uid})
-    if user.get("withdraw_locked"):
-        await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_locked"))
-        return
-
+async def execute_payout(bot, uid: int, username: str, full_name: str, amount: float, method: str) -> tuple[bool, str]:
+    """Executes actual payout via CWallet or xRocket (balance already deducted)."""
     if method == "cwallet":
         if not username:
-            await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_need_username"))
-            return
+            return False, "No Telegram @username set."
         if not USERBOT_CLIENT or not USERBOT_CLIENT.is_connected():
-            await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_cwallet_offline"))
-            return
-
-        await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=f"{pe('clock')} Checking CWallet funds...")
+            return False, "CWallet userbot is offline."
         cw_bal = await check_cwallet_usdt_balance()
         if cw_bal is None or cw_bal < amount:
-            await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_cwallet_nofunds"))
-            return
-
-        updated_user = await users_col.find_one_and_update(
-            {"user_id": uid, "balance": {"$gte": amount}, "withdraw_locked": {"$ne": True}},
-            {"$inc": {"balance": -amount}},
-            return_document=True,
-        )
-        if not updated_user:
-            await bot.edit_message_text(
-                chat_id=chat_id,
-                message_id=msg_id,
-                text=t(lang, "low_balance", balance=round(user.get("balance", 0.0), 2)),
-            )
-            return
-
+            return False, "CWallet reserve is low."
         try:
             await USERBOT_CLIENT.send_message(GROUP_ID, f"/tip {amount} usdt @{username}")
             await cwallet_tx_col.insert_one(
@@ -2402,25 +2459,47 @@ async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, us
             enqueue_log(
                 "Withdraw • CWallet",
                 [
-                    f"{pe('user')} <b>Player:</b> {safe_log_name(updated_user.get('full_name', 'Player'))}",
+                    f"{pe('user')} <b>Player:</b> {safe_log_name(full_name)}",
                     f"{pe('wallet')} <b>Amount:</b> <code>-${amount:,.2f}</code> {XROCKET_CURRENCY}",
                 ],
                 icon="wallet",
             )
-            await bot.edit_message_text(
-                chat_id=chat_id,
-                message_id=msg_id,
-                text=t(lang, "wd_success", method="CWallet", amount=amount, balance=round(updated_user["balance"], 2)),
-            )
+            return True, "CWallet"
         except Exception as e:
-            await users_col.update_one({"user_id": uid}, {"$inc": {"balance": amount}})
-            await bot.edit_message_text(
-                chat_id=chat_id,
-                message_id=msg_id,
-                text=t(lang, "wd_failed", reason=html.escape(str(e))),
+            return False, str(e)
+
+    transfer_id = f"wd_{uid}_{uuid.uuid4().hex[:10]}"
+    try:
+        resp = await xrocket_transfer(uid, amount, transfer_id)
+        if resp.get("_status") in (200, 201):
+            enqueue_log(
+                "Withdraw • xRocket",
+                [
+                    f"{pe('user')} <b>Player:</b> {safe_log_name(full_name)}",
+                    f"{pe('wallet')} <b>Amount:</b> <code>-${amount:,.2f}</code> {XROCKET_CURRENCY}",
+                ],
+                icon="wallet",
             )
+            return True, "xRocket"
+        err_type = resp.get("type", "")
+        if "amount_more_than_app_balance" in err_type:
+            return False, "Bot reserve is currently low. Please try again later."
+        return False, resp.get("detail") or resp.get("message") or "Transfer failed."
+    except Exception as e:
+        return False, str(e)
+
+
+async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, username: str, lang: str, amount: float, method: str):
+    user = await users_col.find_one({"user_id": uid})
+    if user.get("withdraw_locked"):
+        await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_locked"))
         return
 
+    if method == "cwallet" and not username:
+        await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=t(lang, "wd_need_username"))
+        return
+
+    # Atomic deduct
     updated_user = await users_col.find_one_and_update(
         {"user_id": uid, "balance": {"$gte": amount}, "withdraw_locked": {"$ne": True}},
         {"$inc": {"balance": -amount}},
@@ -2434,38 +2513,70 @@ async def process_withdraw_and_edit(bot, chat_id: int, msg_id: int, uid: int, us
         )
         return
 
-    transfer_id = f"wd_{uid}_{uuid.uuid4().hex[:10]}"
-    try:
-        resp = await xrocket_transfer(uid, amount, transfer_id)
-        if resp.get("_status") in (200, 201):
-            enqueue_log(
-                "Withdraw • xRocket",
-                [
-                    f"{pe('user')} <b>Player:</b> {safe_log_name(updated_user.get('full_name', 'Player'))}",
-                    f"{pe('wallet')} <b>Amount:</b> <code>-${amount:,.2f}</code> {XROCKET_CURRENCY}",
-                ],
-                icon="wallet",
-            )
-            await bot.edit_message_text(
-                chat_id=chat_id,
-                message_id=msg_id,
-                text=t(lang, "wd_success", method="xRocket", amount=amount, balance=round(updated_user["balance"], 2)),
-            )
-            return
-        err_type = resp.get("type", "")
-        if "amount_more_than_app_balance" in err_type:
-            reason = "Bot reserve is currently low. Please try again later or contact admin."
-        else:
-            reason = resp.get("detail") or resp.get("message") or "Transfer failed."
-    except Exception as e:
-        reason = str(e)
+    full_name = updated_user.get("full_name", "Player")
+    method_label = "CWallet" if method == "cwallet" else "xRocket"
 
-    await users_col.update_one({"user_id": uid}, {"$inc": {"balance": amount}})
-    await bot.edit_message_text(
-        chat_id=chat_id,
-        message_id=msg_id,
-        text=t(lang, "wd_failed", reason=html.escape(str(reason))),
-    )
+    # > $50 requires Admin Approval
+    if amount > ADMIN_APPROVE_WITHDRAW_LIMIT:
+        wd_id = uuid.uuid4().hex[:8]
+        await pending_withdraws_col.insert_one(
+            {
+                "wd_id": wd_id,
+                "user_id": uid,
+                "username": username or "",
+                "full_name": full_name,
+                "amount": amount,
+                "method": method,
+                "lang": lang,
+                "status": "pending",
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=t(lang, "wd_pending_admin", amount=amount, method=method_label, wd_id=wd_id),
+        )
+        uname_disp = f"@{username}" if username else f"ID: {uid}"
+        admin_text = (
+            f"{pe('wallet')} <b>Withdraw Approval Required (&gt;${ADMIN_APPROVE_WITHDRAW_LIMIT:g})</b>\n\n"
+            f"<blockquote>{pe('user')} <b>User:</b> {html.escape(full_name)} ({html.escape(uname_disp)})\n"
+            f"{pe('list')} <b>User ID:</b> <code>{uid}</code>\n"
+            f"{pe('wallet')} <b>Amount:</b> <code>{amount}</code> {XROCKET_CURRENCY}\n"
+            f"{pe('gear')} <b>Method:</b> {method_label}\n"
+            f"{pe('list')} <b>Request ID:</b> <code>{wd_id}</code></blockquote>"
+        )
+        kb = InlineKeyboardMarkup(
+            [
+                [
+                    styled_btn("Approve & Pay", callback_data=f"wd_adm_ok:{wd_id}", emoji_key="check", color="success"),
+                    styled_btn("Reject & Refund", callback_data=f"wd_adm_no:{wd_id}", emoji_key="cross", color="danger"),
+                ]
+            ]
+        )
+        for oid in OWNER_IDS:
+            try:
+                await smart_send_message(bot, oid, admin_text, reply_markup=kb)
+            except Exception as e:
+                logging.warning(f"Failed to notify owner {oid} for withdraw {wd_id}: {e}")
+        return
+
+    # Auto payout for <= $50
+    await bot.edit_message_text(chat_id=chat_id, message_id=msg_id, text=f"{pe('clock')} Processing {method_label} withdrawal...")
+    ok, info = await execute_payout(bot, uid, username, full_name, amount, method)
+    if ok:
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=t(lang, "wd_success", method=info, amount=amount, balance=round(updated_user["balance"], 2)),
+        )
+    else:
+        await users_col.update_one({"user_id": uid}, {"$inc": {"balance": amount}})
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=msg_id,
+            text=t(lang, "wd_failed", reason=html.escape(str(info))),
+        )
 
 
 async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2488,18 +2599,20 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if msg.reply_to_message and len(parts) >= 2:
         target_user = msg.reply_to_message.from_user
         target_id = target_user.id
-        try:
-            amount = round(float(parts[1]), 2)
-        except ValueError:
-            pass
+        amount = parse_amount(parts[1], min_val=0.01)
     elif len(parts) >= 3:
-        try:
-            amount = round(float(parts[1]), 2)
+        amount = parse_amount(parts[1], min_val=0.01)
+        if parts[2].isdigit():
             target_id = int(parts[2])
-        except ValueError:
-            pass
+    else:
+        await msg.reply_text(t(lang, "tip_usage"))
+        return
 
-    if not target_id or amount is None or amount <= 0:
+    if amount is None:
+        await msg.reply_text(t(lang, "invalid_amount"))
+        return
+
+    if not target_id:
         await msg.reply_text(t(lang, "tip_usage"))
         return
 
@@ -2507,14 +2620,17 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text(f"{pe('cross')} You cannot tip yourself!")
         return
 
-    if sender.get("balance", 0.0) < amount:
+    deducted = await users_col.find_one_and_update(
+        {"user_id": u.id, "balance": {"$gte": amount}, "withdraw_locked": {"$ne": True}},
+        {"$inc": {"balance": -amount}},
+        return_document=True,
+    )
+    if not deducted:
         await msg.reply_text(t(lang, "low_balance", balance=round(sender.get("balance", 0.0), 2)))
         return
 
     recv_name = target_user.full_name if target_user else str(target_id)
     await get_or_create_user(target_id, target_user.username if target_user else "", recv_name)
-
-    await users_col.update_one({"user_id": u.id}, {"$inc": {"balance": -amount}})
     await users_col.update_one({"user_id": target_id}, {"$inc": {"balance": amount}})
 
     await msg.reply_text(
@@ -2523,25 +2639,38 @@ async def handle_tip(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==============================================================================
-# 13. GAME COMMANDS (GROUP-ONLY, INTERACTIVE & SHORT)
+# 13. GAME COMMANDS (GROUP-ONLY, ALL/HALF, LIMITS & INTERACTIVE)
 # ==============================================================================
 
 async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: float, mode: str, target_wins: int, rolls: int, edit_msg=None):
     lang = user.get("lang") or "en"
     uid = user["user_id"]
 
-    fresh_user = await users_col.find_one({"user_id": uid})
+    if not math.isfinite(bet) or bet < MIN_BET:
+        txt = t(lang, "min_bet_err")
+        await (edit_msg.edit_text(txt) if edit_msg else smart_send_message(bot, chat_id, txt))
+        return
+
+    if await count_group_active_games(chat_id) >= MAX_GROUP_GAMES:
+        txt = t(lang, "group_max_games")
+        await (edit_msg.edit_text(txt) if edit_msg else smart_send_message(bot, chat_id, txt))
+        return
+
     if await count_active_games(uid) >= MAX_ACTIVE_GAMES:
         txt = t(lang, "max_games")
         await (edit_msg.edit_text(txt) if edit_msg else smart_send_message(bot, chat_id, txt))
         return
 
-    if fresh_user.get("balance", 0.0) < bet:
-        txt = t(lang, "low_balance", balance=round(fresh_user.get("balance", 0.0), 2))
+    deducted = await users_col.find_one_and_update(
+        {"user_id": uid, "balance": {"$gte": bet}},
+        {"$inc": {"balance": -bet}},
+        return_document=True,
+    )
+    if not deducted:
+        fresh_user = await users_col.find_one({"user_id": uid})
+        txt = t(lang, "low_balance", balance=round((fresh_user or {}).get("balance", 0.0), 2))
         await (edit_msg.edit_text(txt) if edit_msg else smart_send_message(bot, chat_id, txt))
         return
-
-    await users_col.update_one({"user_id": uid}, {"$inc": {"balance": -bet}})
 
     game_id = uuid.uuid4().hex[:8]
     await games_col.insert_one(
@@ -2555,7 +2684,7 @@ async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: fl
             "rolls_per_round": rolls,
             "status": "waiting",
             "p1_id": uid,
-            "p1_name": fresh_user.get("full_name", "Player"),
+            "p1_name": deducted.get("full_name", "Player"),
             "p2_id": None,
             "p2_name": None,
             "p1_wins": 0,
@@ -2563,6 +2692,7 @@ async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: fl
             "p1_rolls": [],
             "p2_rolls": [],
             "round_num": 1,
+            "last_roll_msg_id": None,
             "winner_id": None,
             "payout": 0.0,
             "created_at": datetime.now(timezone.utc),
@@ -2577,7 +2707,7 @@ async def post_open_match(bot, chat_id: int, user: dict, game_type: str, bet: fl
         "match_open",
         emoji=pe(g["key"]),
         game_name=g[lang],
-        p1_name=html.escape(fresh_user.get("full_name", "Player")),
+        p1_name=html.escape(deducted.get("full_name", "Player")),
         bet=bet,
         win=win_amt,
         mode_name=mode_name,
@@ -2620,20 +2750,33 @@ async def handle_game_command(update: Update, context: ContextTypes.DEFAULT_TYPE
         await msg.reply_text(t(lang, "cmd_usage", cmd=cmd))
         return
 
-    try:
-        bet = round(float(parts[1]), 2)
-        if bet <= 0:
-            raise ValueError
-    except ValueError:
-        await msg.reply_text(t(lang, "cmd_usage", cmd=cmd))
+    raw_bet = parts[1].strip().lower()
+    bal = round(user.get("balance", 0.0), 2)
+
+    if raw_bet == "all":
+        bet = bal
+    elif raw_bet == "half":
+        bet = round(bal / 2.0, 2)
+    else:
+        bet = parse_amount(raw_bet, min_val=0.01)
+        if bet is None:
+            await msg.reply_text(t(lang, "invalid_amount"))
+            return
+
+    if bet < MIN_BET:
+        await msg.reply_text(t(lang, "min_bet_err"))
+        return
+
+    if await count_group_active_games(msg.chat_id) >= MAX_GROUP_GAMES:
+        await msg.reply_text(t(lang, "group_max_games"))
         return
 
     if await count_active_games(u.id) >= MAX_ACTIVE_GAMES:
         await msg.reply_text(t(lang, "max_games"))
         return
 
-    if user.get("balance", 0.0) < bet:
-        await msg.reply_text(t(lang, "low_balance", balance=round(user.get("balance", 0.0), 2)))
+    if bal < bet:
+        await msg.reply_text(t(lang, "low_balance", balance=bal))
         return
 
     if len(parts) >= 3:
@@ -2669,10 +2812,10 @@ async def handle_game_command(update: Update, context: ContextTypes.DEFAULT_TYPE
 
 
 # ==============================================================================
-# 14. ROLLING, REMAINING ROLL REPLY, EXTRA ROLL GUARD & AUTO-ROLL
+# 14. ROLLING, REPLY-ON-RESULT, EXTRA ROLL GUARD & AUTO-ROLL
 # ==============================================================================
 
-async def delayed_resolve(bot, game_id: str, delay: float = 3.0):
+async def delayed_resolve(bot, game_id: str, delay: float = 2.0):
     await asyncio.sleep(delay)
     await resolve_round_if_ready(bot, game_id)
 
@@ -2703,9 +2846,10 @@ async def resolve_round_if_ready(bot, game_id: str):
     r2_str = ", ".join(format_roll_display(game["game_type"], x) for x in r2_list)
 
     p1_doc = await users_col.find_one({"user_id": game["p1_id"]})
-    lang = p1_doc.get("lang") or "en"
+    lang = (p1_doc.get("lang") if p1_doc else None) or "en"
     mode = game["mode"]
     mode_name = t(lang, "mode_crazy") if mode == "crazy" else t(lang, "mode_normal")
+    reply_mid = game.get("last_roll_msg_id")
 
     p1_wins = game["p1_wins"]
     p2_wins = game["p2_wins"]
@@ -2772,7 +2916,7 @@ async def resolve_round_if_ready(bot, game_id: str):
         kb = InlineKeyboardMarkup(
             [[styled_btn(t(lang, "btn_restart"), callback_data=f"restart:{game_id}", emoji_key="fire", color="primary")]]
         )
-        await smart_send_message(bot, game["chat_id"], msg_text, reply_markup=kb)
+        await smart_send_message(bot, game["chat_id"], msg_text, reply_markup=kb, reply_to_message_id=reply_mid)
         return
 
     await games_col.update_one(
@@ -2806,7 +2950,7 @@ async def resolve_round_if_ready(bot, game_id: str):
         rolls=r_req,
         next_rnum=cur_rnum + 1,
     )
-    await smart_send_message(bot, game["chat_id"], msg_text)
+    await smart_send_message(bot, game["chat_id"], msg_text, reply_to_message_id=reply_mid)
     asyncio.create_task(auto_roll_watcher(bot, game_id, cur_rnum + 1))
 
 
@@ -2820,6 +2964,7 @@ async def auto_roll_watcher(bot, game_id: str, expected_round: int):
     r_req = game["rolls_per_round"]
     p1_rolls = list(game["p1_rolls"])
     p2_rolls = list(game["p2_rolls"])
+    last_mid = game.get("last_roll_msg_id")
     changed = False
 
     if len(p1_rolls) < r_req:
@@ -2828,6 +2973,7 @@ async def auto_roll_watcher(bot, game_id: str, expected_round: int):
             try:
                 sent = await bot.send_dice(game["chat_id"], emoji=g["emoji"])
                 p1_rolls.append(get_fair_score(game["game_type"], sent.dice.value))
+                last_mid = sent.message_id
             except Exception:
                 p1_rolls.append(get_fair_score(game["game_type"], random.randint(1, 5)))
         changed = True
@@ -2838,13 +2984,17 @@ async def auto_roll_watcher(bot, game_id: str, expected_round: int):
             try:
                 sent = await bot.send_dice(game["chat_id"], emoji=g["emoji"])
                 p2_rolls.append(get_fair_score(game["game_type"], sent.dice.value))
+                last_mid = sent.message_id
             except Exception:
                 p2_rolls.append(get_fair_score(game["game_type"], random.randint(1, 5)))
         changed = True
 
     if changed:
-        await games_col.update_one({"game_id": game_id}, {"$set": {"p1_rolls": p1_rolls, "p2_rolls": p2_rolls}})
-        asyncio.create_task(delayed_resolve(bot, game_id, 3.0))
+        await games_col.update_one(
+            {"game_id": game_id},
+            {"$set": {"p1_rolls": p1_rolls, "p2_rolls": p2_rolls, "last_roll_msg_id": last_mid}},
+        )
+        asyncio.create_task(delayed_resolve(bot, game_id, 2.0))
 
 
 async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -2917,7 +3067,7 @@ async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     updated = await games_col.find_one_and_update(
         {"game_id": target_game["game_id"], "status": "playing"},
-        {"$push": {field: fair_val}},
+        {"$push": {field: fair_val}, "$set": {"last_roll_msg_id": msg.message_id}},
         return_document=True,
     )
     if not updated:
@@ -2929,7 +3079,7 @@ async def handle_user_roll(update: Update, context: ContextTypes.DEFAULT_TYPE):
     g = GAMES[game_type]
 
     if len(updated["p1_rolls"]) >= r_req and len(updated["p2_rolls"]) >= r_req:
-        asyncio.create_task(delayed_resolve(context.bot, target_game["game_id"], 3.0))
+        asyncio.create_task(delayed_resolve(context.bot, target_game["game_id"], 2.0))
     elif len(my_rolls) < r_req:
         my_doc = await users_col.find_one({"user_id": uid})
         my_lang = (my_doc.get("lang") if my_doc else None) or "en"
@@ -3029,6 +3179,97 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.answer()
         return
 
+    # --- ADMIN WITHDRAW APPROVAL (>$50) ---
+    if data.startswith("wd_adm_ok:"):
+        if not is_admin(u.id):
+            await query.answer("Admin only!", show_alert=True)
+            return
+        wd_id = data.split(":")[1]
+        req = await pending_withdraws_col.find_one_and_update(
+            {"wd_id": wd_id, "status": "pending"},
+            {"$set": {"status": "processing", "approved_by": u.id}},
+            return_document=True,
+        )
+        if not req:
+            await query.answer("❌ Already processed!", show_alert=True)
+            return
+
+        await query.answer("⏳ Paying...")
+        ok, info = await execute_payout(
+            bot,
+            req["user_id"],
+            req.get("username", ""),
+            req.get("full_name", "Player"),
+            float(req["amount"]),
+            req["method"],
+        )
+        if ok:
+            await pending_withdraws_col.update_one(
+                {"wd_id": wd_id},
+                {"$set": {"status": "approved", "processed_at": datetime.now(timezone.utc)}},
+            )
+            udoc = await users_col.find_one({"user_id": req["user_id"]})
+            new_bal = round((udoc or {}).get("balance", 0.0), 2)
+            await query.message.edit_text(
+                f"{pe('check')} <b>Withdraw Approved & Paid!</b>\n"
+                f"<b>ID:</b> <code>{wd_id}</code> | <b>User:</b> <code>{req['user_id']}</code>\n"
+                f"<b>Amount:</b> <code>{req['amount']}</code> {XROCKET_CURRENCY} via <b>{info}</b>"
+            )
+            try:
+                await smart_send_message(
+                    bot,
+                    req["user_id"],
+                    t(req.get("lang", "en"), "wd_success", method=info, amount=req["amount"], balance=new_bal),
+                )
+            except Exception:
+                pass
+        else:
+            await pending_withdraws_col.update_one({"wd_id": wd_id}, {"$set": {"status": "failed", "reason": info}})
+            await users_col.update_one({"user_id": req["user_id"]}, {"$inc": {"balance": float(req["amount"])}})
+            await query.message.edit_text(
+                f"{pe('cross')} <b>Payout Failed & Refunded!</b>\n"
+                f"<b>ID:</b> <code>{wd_id}</code> | <b>Reason:</b> <code>{html.escape(str(info))}</code>"
+            )
+            try:
+                await smart_send_message(
+                    bot,
+                    req["user_id"],
+                    t(req.get("lang", "en"), "wd_failed", reason=html.escape(str(info))),
+                )
+            except Exception:
+                pass
+        return
+
+    if data.startswith("wd_adm_no:"):
+        if not is_admin(u.id):
+            await query.answer("Admin only!", show_alert=True)
+            return
+        wd_id = data.split(":")[1]
+        req = await pending_withdraws_col.find_one_and_update(
+            {"wd_id": wd_id, "status": "pending"},
+            {"$set": {"status": "rejected", "rejected_by": u.id, "processed_at": datetime.now(timezone.utc)}},
+            return_document=True,
+        )
+        if not req:
+            await query.answer("❌ Already processed!", show_alert=True)
+            return
+
+        await users_col.update_one({"user_id": req["user_id"]}, {"$inc": {"balance": float(req["amount"])}})
+        await query.message.edit_text(
+            f"{pe('cross')} <b>Withdraw Rejected & Refunded</b>\n"
+            f"<b>ID:</b> <code>{wd_id}</code> | <b>User:</b> <code>{req['user_id']}</code> | <b>Amount:</b> <code>{req['amount']}</code> {XROCKET_CURRENCY}"
+        )
+        await query.answer("✅ Rejected & Refunded!")
+        try:
+            await smart_send_message(
+                bot,
+                req["user_id"],
+                t(req.get("lang", "en"), "wd_rejected_user", amount=req["amount"]),
+            )
+        except Exception:
+            pass
+        return
+
     # --- BALANCE QUICK BUTTONS ---
     if data.startswith("bal_dep:"):
         owner_id = int(data.split(":")[1])
@@ -3080,6 +3321,9 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("state", None)
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
+        if user.get("withdraw_locked"):
+            await query.answer("🔒 Locked!", show_alert=True)
+            return
         await query.message.edit_text(
             t(lang, "cheque_panel", bot_user=BOT_USERNAME, balance=round(user.get("balance", 0.0), 2)),
             reply_markup=cheque_panel_kb(u.id, lang),
@@ -3094,6 +3338,9 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
+        if user.get("withdraw_locked"):
+            await query.answer("🔒 Cheques are locked on your account!", show_alert=True)
+            return
         context.user_data["state"] = "chq_amt"
         context.user_data["chq_chat_id"] = query.message.chat_id
         context.user_data["chq_msg_id"] = query.message.message_id
@@ -3246,15 +3493,12 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("state", None)
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
+        amt = parse_amount(amt_str, min_val=MIN_DEPOSIT)
+        if amt is None:
+            await query.answer("❌ Invalid amount!", show_alert=True)
+            return
         await query.answer("⏳ Creating payment...")
-        await create_deposit_and_edit(
-            bot,
-            query.message.chat_id,
-            query.message.message_id,
-            u.id,
-            lang,
-            float(amt_str),
-        )
+        await create_deposit_and_edit(bot, query.message.chat_id, query.message.message_id, u.id, lang, amt)
         return
 
     # --- INTERACTIVE WITHDRAW CALLBACKS ---
@@ -3433,9 +3677,14 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.answer("❌ You cannot accept your own match!", show_alert=True)
             return
         if await count_active_games(u.id) >= MAX_ACTIVE_GAMES:
-            await query.answer(f"❌ Max {MAX_ACTIVE_GAMES} active games!", show_alert=True)
+            await query.answer(f"❌ Max {MAX_ACTIVE_GAMES} active game at a time!", show_alert=True)
             return
-        if user.get("balance", 0.0) < game["bet"]:
+
+        deducted = await users_col.find_one_and_update(
+            {"user_id": u.id, "balance": {"$gte": game["bet"]}},
+            {"$inc": {"balance": -game["bet"]}},
+        )
+        if not deducted:
             await query.answer(f"❌ Insufficient balance! Need {game['bet']}", show_alert=True)
             return
 
@@ -3453,10 +3702,10 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             },
         )
         if not updated:
+            await users_col.update_one({"user_id": u.id}, {"$inc": {"balance": game["bet"]}})
             await query.answer("❌ Someone else accepted first!", show_alert=True)
             return
 
-        await users_col.update_one({"user_id": u.id}, {"$inc": {"balance": -game["bet"]}})
         await query.answer("🔥 Match started!")
 
         g = GAMES[game["game_type"]]
@@ -3610,12 +3859,11 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 f"<blockquote>{board_txt}</blockquote>\n\n"
                 f"{pe('check') if action == 'credit' else pe('megaph')} <b>{status_line}</b>"
             )
-            # Group me announce karo
             try:
                 await smart_send_message(bot, GROUP_ID, announce_text)
             except Exception:
                 pass
-            # All users ko DM bhejo (background me)
+
             async def _broadcast_race_result():
                 async for usr in users_col.find({}, {"user_id": 1}):
                     try:
@@ -3625,9 +3873,9 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         await asyncio.sleep(e.retry_after)
                     except Exception:
                         pass
+
             asyncio.create_task(_broadcast_race_result())
         return
-
 
     # --- BROADCAST CALLBACKS ---
     if data.startswith("bc:"):
@@ -3734,11 +3982,13 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if state == "chq_amt" and msg.text:
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
-        try:
-            amount = round(float(msg.text.strip().replace(",", ".")), 2)
-            if amount < MIN_CHEQUE:
-                raise ValueError
-        except ValueError:
+        if user.get("withdraw_locked"):
+            context.user_data.pop("state", None)
+            await msg.reply_text(t(lang, "chq_locked"))
+            return
+
+        amount = parse_amount(msg.text, min_val=MIN_CHEQUE)
+        if amount is None:
             await msg.reply_text(t(lang, "chq_invalid_amt"))
             return
 
@@ -3767,6 +4017,11 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if state == "chq_users" and msg.text:
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
+        if user.get("withdraw_locked"):
+            context.user_data.pop("state", None)
+            await msg.reply_text(t(lang, "chq_locked"))
+            return
+
         amount = float(context.user_data.get("chq_amount", 0.0))
         try:
             max_claims = int(msg.text.strip())
@@ -3780,7 +4035,7 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
             return
 
         deducted = await users_col.find_one_and_update(
-            {"user_id": u.id, "balance": {"$gte": amount}},
+            {"user_id": u.id, "balance": {"$gte": amount}, "withdraw_locked": {"$ne": True}},
             {"$inc": {"balance": -amount}},
             return_document=True,
         )
@@ -3829,11 +4084,8 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if state == "dep_amount" and msg.text:
         user = await get_or_create_user(u.id)
         lang = user.get("lang") or "en"
-        try:
-            amount = round(float(msg.text.strip().replace(",", ".")), 2)
-            if amount < MIN_DEPOSIT:
-                raise ValueError
-        except ValueError:
+        amount = parse_amount(msg.text, min_val=MIN_DEPOSIT)
+        if amount is None:
             await msg.reply_text(t(lang, "invalid_dep_amt"))
             return
 
@@ -3851,11 +4103,8 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
     if state == "wd_amount" and msg.text:
         user = await get_or_create_user(u.id, u.username, u.full_name)
         lang = user.get("lang") or "en"
-        try:
-            amount = round(float(msg.text.strip().replace(",", ".")), 2)
-            if amount < MIN_WITHDRAW:
-                raise ValueError
-        except ValueError:
+        amount = parse_amount(msg.text, min_val=MIN_WITHDRAW)
+        if amount is None:
             await msg.reply_text(t(lang, "invalid_wd_amt"))
             return
 
@@ -3965,7 +4214,6 @@ async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     wait_msg = await msg.reply_text(f"{pe('clock')} Sending 50⭐ new Teddy gift to <b>{target_label}</b>...")
 
-    # Agar target_id pata hai to pehle direct bhejne ka try karo
     if target_id:
         ok, info = await send_new_50_star_teddy(target_id)
         if ok:
@@ -3975,7 +4223,6 @@ async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-    # Agar direct fail hua ya user ne bot start nahi kiya -> Special Claim Link banao
     code = uuid.uuid4().hex[:10]
     await pending_gifts_col.insert_one(
         {
@@ -3991,10 +4238,7 @@ async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     kb = InlineKeyboardMarkup(
         [[styled_btn(t(lang, "btn_claim_gift"), url=claim_url, emoji_key="trophy", color="success")]]
     )
-    await wait_msg.edit_text(
-        t(lang, "gift_claim_prompt", target=target_label),
-        reply_markup=kb,
-    )
+    await wait_msg.edit_text(t(lang, "gift_claim_prompt", target=target_label), reply_markup=kb)
 
 
 async def admin_add_photo(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -4085,7 +4329,7 @@ async def admin_reset_bal(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("Usage: <code>/resetbal @username</code> ya <code>/resetbal user_id</code> ya reply karo.")
         return
 
-    old_bal = round(target_doc.get("balance", 0.0), 2)
+    old_bal = round(target_doc.get("balance", 0.0), 2) if math.isfinite(target_doc.get("balance", 0.0)) else 0.0
     await users_col.update_one({"user_id": target_doc["user_id"]}, {"$set": {"balance": 0.0}})
     uname = f"@{target_doc['username']}" if target_doc.get("username") else str(target_doc["user_id"])
     await msg.reply_text(
@@ -4175,12 +4419,16 @@ async def admin_add_balance(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if msg.reply_to_message and len(args) >= 1:
         target_id = msg.reply_to_message.from_user.id
         try:
-            amount = float(args[0])
+            v = float(args[0])
+            if math.isfinite(v):
+                amount = round(v, 2)
         except ValueError:
             pass
     elif len(args) >= 2:
         try:
-            amount = float(args[0])
+            v = float(args[0])
+            if math.isfinite(v):
+                amount = round(v, 2)
             usr = await find_user_by_arg(args[1])
             target_id = usr["user_id"] if usr else (int(args[1]) if args[1].isdigit() else None)
         except ValueError:
@@ -4219,7 +4467,7 @@ async def set_withdraw_lock(update: Update, context: ContextTypes.DEFAULT_TYPE, 
     await users_col.update_one({"user_id": target_id}, {"$set": {"withdraw_locked": lock}})
     icon = pe("lock") if lock else pe("unlock")
     status = "LOCKED" if lock else "UNLOCKED"
-    await msg.reply_text(f"{icon} User <code>{target_id}</code> withdraw is now <b>{status}</b>.")
+    await msg.reply_text(f"{icon} User <code>{target_id}</code> withdraw/tip/cheque is now <b>{status}</b>.")
 
 
 async def admin_lock(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -4242,6 +4490,7 @@ async def admin_broadcast_start(update: Update, context: ContextTypes.DEFAULT_TY
         "Message, image aur buttons set karo, phir <b>Preview</b> karke <b>Start Broadcast</b> dabao.",
         reply_markup=broadcast_panel_kb(),
     )
+
 
 # ==============================================================================
 # 17B. $10 RACE SYSTEM (3 DAYS, AUTO-END, ADMIN CREDIT APPROVAL & HISTORY)
@@ -4271,11 +4520,18 @@ def format_time_left(ends_at: datetime) -> str:
 
 
 async def get_race_top5(started_at: datetime, ends_at: datetime) -> list[dict]:
-    """Calculates Top 5 wagered players from finished games during the race window."""
+    if started_at.tzinfo is None:
+        started_at = started_at.replace(tzinfo=timezone.utc)
+    if ends_at.tzinfo is None:
+        ends_at = ends_at.replace(tzinfo=timezone.utc)
+
     cursor = games_col.find(
         {
             "status": "finished",
-            "finished_at": {"$gte": started_at, "$lte": ends_at},
+            "$or": [
+                {"finished_at": {"$gte": started_at, "$lte": ends_at}},
+                {"finished_at": {"$exists": False}, "created_at": {"$gte": started_at, "$lte": ends_at}},
+            ],
         },
         {"p1_id": 1, "p2_id": 1, "p1_name": 1, "p2_name": 1, "bet": 1},
     )
@@ -4284,7 +4540,7 @@ async def get_race_top5(started_at: datetime, ends_at: datetime) -> list[dict]:
 
     async for gm in cursor:
         bet = float(gm.get("bet", 0.0))
-        if bet <= 0:
+        if bet <= 0 or not math.isfinite(bet):
             continue
         p1, p2 = gm.get("p1_id"), gm.get("p2_id")
         if p1:
@@ -4334,7 +4590,6 @@ async def admin_start_race(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    from datetime import timedelta
     now = datetime.now(timezone.utc)
     ends_at = now + timedelta(days=RACE_DURATION_DAYS)
     race_id = uuid.uuid4().hex[:8]
@@ -4347,7 +4602,7 @@ async def admin_start_race(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "started_at": now,
             "ends_at": ends_at,
             "status": "active",
-            "payout_status": "pending",  # pending / credited / not_credited
+            "payout_status": "pending",
             "winners": [],
         }
     )
@@ -4386,7 +4641,6 @@ async def handle_race_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def race_watcher(bot: Bot):
-    """Checks every 30s if the 3-day race has ended, auto-closes it, and asks Admin for payout permission."""
     while True:
         try:
             now = datetime.now(timezone.utc)
@@ -4429,6 +4683,7 @@ async def race_watcher(bot: Bot):
             logging.error(f"race_watcher error: {e}")
         await asyncio.sleep(30)
 
+
 # ==============================================================================
 # 18. POST INIT & MAIN
 # ==============================================================================
@@ -4439,11 +4694,9 @@ async def post_init(application: Application):
     me = await application.bot.get_me()
     BOT_USERNAME = me.username or ""
 
-    # Initialize Load Helper Bot
     if LOAD_HELPER_BOT_TOKEN and LOAD_HELPER_BOT_TOKEN != "YAHAN_LOAD_HELPER_BOT_TOKEN_DAALO":
         try:
             LOAD_HELPER_BOT = Bot(token=LOAD_HELPER_BOT_TOKEN)
-            
             await LOAD_HELPER_BOT.initialize()
             logging.info("Load Helper Bot initialized.")
         except Exception as e:
@@ -4457,6 +4710,7 @@ async def post_init(application: Application):
     await cwallet_tx_col.create_index("tx_key", unique=True)
     await cheques_col.create_index("code", unique=True)
     await cheques_col.create_index([("creator_id", 1), ("status", 1)])
+    await pending_withdraws_col.create_index("wd_id", unique=True)
 
     adm_doc = await settings_col.find_one({"_id": "admins"})
     if adm_doc and isinstance(adm_doc.get("ids"), list):
@@ -4474,7 +4728,7 @@ async def post_init(application: Application):
         [
             BotCommand("start", "Start Smug Games Bot"),
             BotCommand("games", "List all available PvP games"),
-                        BotCommand("race", "View active $10 Race & Event History"),
+            BotCommand("race", "View active $10 Race & Event History"),
             BotCommand("cheque", "Create & manage cheques"),
             BotCommand("cancel", "Cancel your waiting match & refund"),
             BotCommand("profile", "View your Player Profile Card"),
@@ -4483,11 +4737,11 @@ async def post_init(application: Application):
             BotCommand("withdraw", "Auto Withdraw (xRocket / CWallet)"),
             BotCommand("bal", "Check your balance"),
             BotCommand("tip", "Tip another player (reply /tip amount)"),
-            BotCommand("dice", "Play Dice PvP (e.g. /dice 100 1d1w)"),
-            BotCommand("dart", "Play Darts PvP (e.g. /dart 100 1d1w)"),
-            BotCommand("bask", "Play Basketball PvP (e.g. /bask 100 1d1w)"),
-            BotCommand("football", "Play Football PvP (e.g. /football 100 1d1w)"),
-            BotCommand("bowl", "Play Bowling PvP (e.g. /bowl 100 1d1w)"),
+            BotCommand("dice", "Play Dice PvP (e.g. /dice 10, all, half)"),
+            BotCommand("dart", "Play Darts PvP (e.g. /dart 10, all, half)"),
+            BotCommand("bask", "Play Basketball PvP (e.g. /bask 10, all, half)"),
+            BotCommand("football", "Play Football PvP (e.g. /football 10, all, half)"),
+            BotCommand("bowl", "Play Bowling PvP (e.g. /bowl 10, all, half)"),
         ]
     )
 
