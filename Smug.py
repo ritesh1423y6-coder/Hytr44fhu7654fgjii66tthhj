@@ -4177,6 +4177,16 @@ async def handle_user_inputs(update: Update, context: ContextTypes.DEFAULT_TYPE)
 # ==============================================================================
 # 17. ADMIN COMMANDS (INCLUDING /sendteddy)
 # ==============================================================================
+async def admin_cancel_all_games(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not update.message or not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    res = await games_col.update_many(
+        {"status": {"$in": ["waiting", "playing"]}},
+        {"$set": {"status": "cancelled", "cancelled_at": datetime.now(timezone.utc)}},
+    )
+    await update.message.reply_text(
+        f"{pe('check')} <b>{res.modified_count}</b> active game(s) cancelled (no refund)."
+    )
 
 async def admin_send_teddy(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message or not update.effective_user or not is_admin(update.effective_user.id):
@@ -4793,6 +4803,8 @@ def main():
     app.add_handler(CommandHandler("lock", admin_lock))
     app.add_handler(CommandHandler("unlock", admin_unlock))
     app.add_handler(CommandHandler("broadcast", admin_broadcast_start))
+    app.add_handler(CommandHandler("cancelgames", admin_cancel_all_games))
+
 
     # User Commands (with or without /)
     app.add_handler(MessageHandler(filters.UpdateType.MESSAGE & filters.Regex(r"(?i)^/?(race|гонка)(@\w+)?$"), handle_race_cmd))
