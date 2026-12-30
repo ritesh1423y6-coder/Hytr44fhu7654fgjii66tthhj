@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Stars, Premium & Gift Rentals</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #050810;
+      --bg-grad: radial-gradient(120% 60% at 50% 0%, #101b36 0%, #050810 60%);
+      --card: rgba(16, 23, 42, 0.78);
+      --card-border: rgba(148, 163, 184, 0.14);
+      --card-glow: linear-gradient(135deg, rgba(37, 99, 235, 0.24), rgba(15, 23, 42, 0.85));
+      --emerald-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 78, 59, 0.35));
+      --emerald-border: rgba(16, 185, 129, 0.35);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --blue: #2563eb;
+      --blue-hi: #3b82f6;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --danger: #ef4444;
+      --radius: 20px;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      background-image: var(--bg-grad);
+      background-attachment: fixed;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .app {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 14px 14px 108px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .user-chip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .avatar {
+      width: 40px; height: 40px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #2563eb, #1e293b);
+      border: 1px solid rgba(255,255,255,0.16);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 15px;
+      overflow: hidden; flex-shrink: 0;
+    }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .u-meta { min-width: 0; }
+    .u-name {
+      font-size: 15px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .u-handle { font-size: 12px; color: var(--muted); }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .lang-btn {
+      width: 38px; height: 38px;
+      border-radius: 50%;
+      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.85);
+      display: grid; place-items: center;
+      cursor: pointer; padding: 0;
+    }
+    .bal-pill {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff; font-weight: 700; font-size: 14px;
+      border: none; cursor: pointer;
+      box-shadow: 0 6px 20px rgba(37, 99, 235, 0.35);
+    }
+
+    /* Cards & Typography */
+    .card {
+      background: var(--card);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 16px;
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      margin-bottom: 12px;
+    }
+    .card-hero {
+      background: var(--card-glow);
+      border: 1px solid rgba(59, 130, 246, 0.28);
+    }
+    .card-emerald {
+      background: var(--emerald-bg);
+      border: 1px solid var(--emerald-border);
+    }
+    .eyebrow {
+      font-size: 11px; font-weight: 700;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      color: #93c5fd; margin-bottom: 6px;
+    }
+    .bal-big { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .sec-title { font-size: 16px; font-weight: 700; margin: 16px 0 10px; }
+    .muted { color: var(--muted); font-size: 13px; }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 12px 16px; border-radius: 14px;
+      border: 1px solid transparent;
+      font-size: 14px; font-weight: 700;
+      cursor: pointer; transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn-white { background: #fff; color: #0b1120; border-radius: 999px; padding: 10px 16px; }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff; width: 100%;
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.3);
+    }
+    .btn-ghost {
+      background: rgba(30, 41, 59, 0.75);
+      border-color: var(--card-border);
+      color: var(--text);
+    }
+    .btn-emerald {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: rgba(16, 185, 129, 0.4);
+      color: #6ee7b7;
+    }
+    .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 11px; }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .quick-card {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      padding: 14px;
+      cursor: pointer;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .icon-box {
+      width: 38px; height: 38px; border-radius: 12px;
+      background: rgba(37, 99, 235, 0.16);
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      display: grid; place-items: center;
+      color: #60a5fa;
+    }
+    .quick-title { font-size: 14px; font-weight: 700; }
+    .quick-sub { font-size: 12px; color: var(--muted); }
+
+    /* Segmented Tabs & Chips */
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--card-border);
+      border-radius: 14px; padding: 4px; gap: 4px;
+      margin-bottom: 12px;
+    }
+    .seg-3 { grid-template-columns: repeat(3, 1fr); }
+    .seg button {
+      border: none; background: transparent; color: var(--muted);
+      padding: 9px 8px; border-radius: 10px;
+      font-weight: 700; font-size: 13px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .seg button.active {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      color: #fff;
+    }
+
+    .chips {
+      display: flex; gap: 8px; overflow-x: auto;
+      padding-bottom: 8px; margin-bottom: 10px;
+      scrollbar-width: none;
+    }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip {
+      white-space: nowrap;
+      padding: 7px 13px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--card-border);
+      color: var(--muted); font-size: 12px; font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: rgba(37, 99, 235, 0.22);
+      border-color: #3b82f6; color: #fff;
+    }
+
+    /* Rental Cards */
+    .nft-card {
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid var(--card-border);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+    }
+    .nft-media {
+      aspect-ratio: 1 / 1;
+      background: radial-gradient(circle at 50% 35%, #1e293b, #0b1120);
+      display: grid; place-items: center;
+      position: relative; overflow: hidden;
+    }
+    .nft-media img { width: 100%; height: 100%; object-fit: cover; }
+    .nft-body { padding: 11px; display: flex; flex-direction: column; gap: 6px; }
+    .nft-name {
+      font-size: 13px; font-weight: 700;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .nft-price { font-size: 12px; color: #60a5fa; font-weight: 700; }
+    .nft-sub { font-size: 11px; color: var(--muted); }
+
+    /* Inputs & Plans */
+    .input {
+      width: 100%; padding: 12px 14px;
+      border-radius: 14px;
+      background: rgba(5, 8, 16, 0.85);
+      border: 1px solid var(--card-border);
+      color: #fff; font-size: 14px; outline: none;
+    }
+    .input:focus { border-color: #3b82f6; }
+    .plan-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px; border-radius: 16px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--card-border);
+      margin-bottom: 8px; cursor: pointer;
+    }
+    .plan-row.selected {
+      border-color: #3b82f6;
+      background: rgba(37, 99, 235, 0.16);
+    }
+
+    /* Notice / Warning Boxes */
+    .warn-box {
+      border-radius: 16px; padding: 13px; font-size: 12.5px; line-height: 1.45;
+      margin-bottom: 10px;
+    }
+    .warn-red {
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+    .warn-amber {
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+    .step-item {
+      display: flex; gap: 10px; align-items: flex-start;
+      margin-bottom: 9px; font-size: 13px; color: #cbd5e1;
+    }
+    .step-num {
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #2563eb; color: #fff;
+      font-size: 12px; font-weight: 800;
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+
+    /* List Items */
+    .list-row {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 0;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+      cursor: pointer;
+    }
+    .list-row:last-child { border-bottom: none; }
+
+    /* Floating Glassmorphic Bottom Nav */
+    .nav-wrap {
+      position: fixed; left: 0; right: 0; bottom: 14px;
+      display: flex; justify-content: center;
+      pointer-events: none; z-index: 50; padding: 0 12px;
+    }
+    .navbar {
+      pointer-events: auto;
+      width: 100%; max-width: 456px;
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-radius: 999px;
+      padding: 6px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+    }
+    .nav-btn {
+      border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 7px 4px; border-radius: 999px;
+      font-size: 10.5px; font-weight: 600; cursor: pointer;
+    }
+    .nav-btn.active {
+      background: rgba(255, 255, 255, 0.12);
+      color: #fff;
+    }
+
+    /* Views & Toast */
+    .view { display: none; }
+    .view.active { display: block; animation: fadeIn 0.16s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      color: #fff; padding: 10px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 600; z-index: 100;
+      display: none; max-width: 90vw; text-align: center;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    .spinner {
+      text-align: center; padding: 18px; color: var(--muted); font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="app">
+    <!-- TOP BAR -->
+    <div class="topbar">
+      <div class="user-chip">
+        <div class="avatar" id="userAvatar">U</div>
+        <div class="u-meta">
+          <div class="u-name" id="userName">Loading...</div>
+          <div class="u-handle" id="userHandle">@user</div>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button class="lang-btn" id="langToggle" title="Switch Language"></button>
+        <button class="bal-pill" onclick="switchTab('wallet')">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4h-4z"/></svg>
+          <span id="topBal">$0.00</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- HOME VIEW -->
+    <section id="view-home" class="view active">
+      <div class="card card-hero">
+        <div class="row-between">
+          <div>
+            <div class="eyebrow" data-i18n="balance_label">STORE BALANCE</div>
+            <div class="bal-big" id="homeBal">$0.00</div>
+          </div>
+          <button class="btn btn-white" onclick="switchTab('wallet')">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 5v14M5 12h14"/></svg>
+            <span data-i18n="deposit">Deposit</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sec-title" data-i18n="quick_actions">Quick Actions</div>
+      <div class="grid-2">
+        <div class="quick-card" onclick="switchTab('stars'); setShopMode('stars')">
+          <div class="icon-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></div>
+          <div class="quick-title" data-i18n="buy_stars">Buy Stars</div>
+          <div class="quick-sub">$0.81 / 50 Stars</div>
+        </div>
+        <div class="quick-card" onclick="switchTab('stars'); setShopMode('premium')">
+          <div class="icon-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9z"/></svg></div>
+          <div class="quick-title" data-i18n="premium">Premium</div>
+          <div class="quick-sub">3, 6 or 12 months</div>
+        </div>
+        <div class="quick-card" onclick="switchTab('rentals')">
+          <div class="icon-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg></div>
+          <div class="quick-title" data-i18n="gift_rentals">Gift Rentals</div>
+          <div class="quick-sub">Gifts, @users, +888</div>
+        </div>
+        <div class="quick-card" onclick="openMyRentals()">
+          <div class="icon-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+          <div class="quick-title" data-i18n="my_rentals">My Rentals</div>
+          <div class="quick-sub">Extend & Fragment</div>
+        </div>
+      </div>
+
+      <div class="sec-title" data-i18n="recent_orders">Recent Orders</div>
+      <div class="card" id="homeOrders">
+        <div class="muted" data-i18n="no_orders">No orders yet.</div>
+      </div>
+    </section>
+
+    <!-- RENTALS VIEW (INFINITE SCROLL) -->
+    <section id="view-rentals" class="view">
+      <div class="seg seg-3">
+        <button class="active" id="cat-gifts" onclick="setRentalCat('gifts')">Gifts</button>
+        <button id="cat-usernames" onclick="setRentalCat('usernames')">Usernames</button>
+        <button id="cat-numbers" onclick="setRentalCat('numbers')">Numbers</button>
+      </div>
+      <div id="colChips" class="chips"></div>
+      <div id="rentalGrid" class="grid-2"></div>
+      <div id="scrollSentinel" class="spinner">Loading...</div>
+    </section>
+
+    <!-- STARS & PREMIUM VIEW -->
+    <section id="view-stars" class="view">
+      <div class="seg">
+        <button class="active" id="shop-stars-btn" onclick="setShopMode('stars')" data-i18n="stars">Stars</button>
+        <button id="shop-prem-btn" onclick="setShopMode('premium')" data-i18n="premium">Premium</button>
+      </div>
+
+      <div class="card card-emerald">
+        <div class="row-between">
+          <div>
+            <div class="eyebrow" style="color:#6ee7b7;" data-i18n="recipient">RECIPIENT</div>
+            <div style="font-weight:700;font-size:15px;" id="recDisplay">@username</div>
+          </div>
+          <button class="btn btn-emerald btn-sm" onclick="useMyself()" data-i18n="myself">Myself</button>
+        </div>
+        <div style="margin-top:10px;">
+          <input id="recInput" class="input" placeholder="@username" oninput="syncRecDisplay()" />
+        </div>
+      </div>
+
+      <div id="starsBox" class="card">
+        <div class="eyebrow" data-i18n="enter_stars">STARS QUANTITY (MIN 50)</div>
+        <input id="starsQty" type="number" min="50" max="1000000" value="50" class="input" oninput="updateStarsPrice()" />
+        <div class="chips" style="margin-top:10px;margin-bottom:4px;">
+          <button class="chip" onclick="setStarsQty(50)">50</button>
+          <button class="chip" onclick="setStarsQty(100)">100</button>
+          <button class="chip" onclick="setStarsQty(250)">250</button>
+          <button class="chip" onclick="setStarsQty(500)">500</button>
+          <button class="chip" onclick="setStarsQty(1000)">1000</button>
+        </div>
+        <div class="row-between" style="margin:12px 0;">
+          <span class="muted" data-i18n="total">Total Cost</span>
+          <strong id="starsCost" style="font-size:18px;">$0.81</strong>
+        </div>
+        <button class="btn btn-primary" onclick="submitStarsOrder()" data-i18n="buy_now">Buy Stars</button>
+      </div>
+
+      <div id="premBox" style="display:none;">
+        <div class="plan-row selected" id="plan-3" onclick="selectPrem(3)">
+          <div><strong>3 Months</strong><div class="muted">Telegram Premium</div></div>
+          <strong style="font-size:16px;">$12.54</strong>
+        </div>
+        <div class="plan-row" id="plan-6" onclick="selectPrem(6)">
+          <div><strong>6 Months</strong><div class="muted">Telegram Premium</div></div>
+          <strong style="font-size:16px;">$16.72</strong>
+        </div>
+        <div class="plan-row" id="plan-12" onclick="selectPrem(12)">
+          <div><strong>12 Months</strong><div class="muted">Telegram Premium</div></div>
+          <strong style="font-size:16px;">$30.31</strong>
+        </div>
+        <button class="btn btn-primary" style="margin-top:6px;" onclick="submitPremOrder()" data-i18n="buy_premium">Buy Premium</button>
+      </div>
+
+      <div class="warn-box warn-amber" style="margin-top:10px;">
+        Delivery can sometimes be delayed by Fragment. Please wait 5 to 10 minutes if needed.
+      </div>
+    </section>
+
+    <!-- WALLET VIEW (DEPOSIT ONLY) -->
+    <section id="view-wallet" class="view">
+      <div class="card card-hero">
+        <div class="eyebrow" data-i18n="balance_label">STORE BALANCE</div>
+        <div class="bal-big" id="walletBal">$0.00</div>
+        <div class="muted" style="margin-top:4px;">Deposit-only wallet • 2% Tonkeeper fee</div>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow">TONKEEPER DEPOSIT (TON / GRAM)</div>
+        <div class="muted" style="margin-bottom:6px;">Address</div>
+        <div class="row-between" style="margin-bottom:10px;">
+          <code id="depAddr" style="font-size:12px;word-break:break-all;color:#e2e8f0;">Loading...</code>
+          <button class="btn btn-ghost btn-sm" onclick="copyText('depAddr')">Copy</button>
+        </div>
+        <div class="muted" style="margin-bottom:6px;">Memo (Required)</div>
+        <div class="row-between">
+          <code id="depMemo" style="font-size:14px;font-weight:700;color:#60a5fa;">DEP0</code>
+          <button class="btn btn-ghost btn-sm" onclick="copyText('depMemo')">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROFILE VIEW -->
+    <section id="view-profile" class="view">
+      <div class="grid-3" style="margin-bottom:12px;">
+        <div class="card" style="padding:12px;margin:0;text-align:center;">
+          <strong id="statBal" style="font-size:16px;">$0.00</strong>
+          <div class="muted" style="font-size:11px;">Balance</div>
+        </div>
+        <div class="card" style="padding:12px;margin:0;text-align:center;">
+          <strong id="statOrders" style="font-size:16px;">0</strong>
+          <div class="muted" style="font-size:11px;">Orders</div>
+        </div>
+        <div class="card" style="padding:12px;margin:0;text-align:center;">
+          <strong id="statLang" style="font-size:16px;">EN</strong>
+          <div class="muted" style="font-size:11px;">Language</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="list-row" onclick="openMyRentals()">
+          <div><strong>My Rentals</strong><div class="muted">Active gifts, extend & Fragment</div></div>
+          <span class="muted">›</span>
+        </div>
+        <div class="list-row" onclick="toggleAnon()">
+          <div><strong>Anonymous Mode</strong><div class="muted">Hide name in logs & leaderboards</div></div>
+          <strong id="anonBadge" style="color:#94a3b8;">OFF</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- MY RENTALS & ASSIGN TO FRAGMENT VIEW -->
+    <section id="view-myrentals" class="view">
+      <div class="row-between" style="margin-bottom:12px;">
+        <button class="btn btn-ghost btn-sm" onclick="switchTab('profile')">← Back</button>
+        <strong>My Rentals</strong>
+        <span style="width:52px;"></span>
+      </div>
+      <div id="myRentalsList"></div>
+
+      <div id="tcBox" class="card" style="display:none;">
+        <div class="eyebrow">ASSIGN TO FRAGMENT — RENTAL #<span id="tcRid">0</span></div>
+        <textarea id="tcInput" rows="3" class="input" placeholder="tc://?v=2&id=..."></textarea>
+        <button class="btn btn-primary" style="margin-top:10px;" onclick="submitTonConnect()">Connect to Fragment</button>
+      </div>
+
+      <div class="sec-title">How to display rented NFT gift in Telegram?</div>
+      <div class="warn-box warn-red">
+        <strong>Attention!</strong> Do not click the "Link Wallet to Account" button in your Fragment profile! Doing so will lock this gift to one Telegram profile until the rental ends.
+      </div>
+      <div class="warn-box warn-amber">
+        Fragment limits how many times per day a gift can be linked to a Telegram account (max 3 times per day).
+      </div>
+      <div class="card">
+        <div class="step-item"><div class="step-num">1</div><div>Use a regular browser instead of the built-in one in Tonkeeper / MyTonWallet.</div></div>
+        <div class="step-item"><div class="step-num">2</div><div>Open <strong>fragment.com</strong> in a separate browser tab.</div></div>
+        <div class="step-item"><div class="step-num">3</div><div>Get the TON Connect link and, WITHOUT closing the Fragment tab, return here.</div></div>
+        <div class="step-item"><div class="step-num">4</div><div>Paste the link above and tap <strong>Connect to Fragment</strong>.</div></div>
+        <div class="step-item"><div class="step-num">5</div><div>Return to that same Fragment tab where you copied the link.</div></div>
+        <div class="step-item" style="margin-bottom:0;"><div class="step-num">6</div><div>Go to <strong>My Assets</strong> on Fragment and click <strong>Display on Telegram</strong>.</div></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- FLOATING GLASSMORPHIC BOTTOM NAVBAR -->
+  <div class="nav-wrap">
+    <nav class="navbar">
+      <button class="nav-btn active" id="nav-home" onclick="switchTab('home')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="nav-btn" id="nav-rentals" onclick="switchTab('rentals')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/></svg>
+        <span>Rentals</span>
+      </button>
+      <button class="nav-btn" id="nav-stars" onclick="switchTab('stars')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        <span>Stars</span>
+      </button>
+      <button class="nav-btn" id="nav-wallet" onclick="switchTab('wallet')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/></svg>
+        <span>Wallet</span>
+      </button>
+      <button class="nav-btn" id="nav-profile" onclick="switchTab('profile')">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span>Profile</span>
+      </button>
+    </nav>
+  </div>
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try { tg.setHeaderColor("#050810"); tg.setBackgroundColor("#050810"); } catch (_) {}
+    }
+
+    const INIT_DATA = tg ? tg.initData : "";
+    let state = {
+      user: { id: 0, name: "User", username: "", balance: 0, lang: "en", anonymous: false, deposit_address: "", deposit_memo: "DEP0" },
+      pricing: { stars_per_50: 0.81, premium: { 3: 12.54, 6: 16.72, 12: 30.31 } },
+      orders: [],
+      premMonths: 3,
+      rentalCat: "gifts",
+      rentalCol: null,
+      rentalCursor: null,
+      rentalHasMore: true,
+      rentalLoading: false,
+      collectionsLoaded: false,
+      activeTcRid: null,
+    };
+
+    const I18N = {
+      en: {
+        balance_label: "STORE BALANCE", deposit: "Deposit", quick_actions: "Quick Actions",
+        buy_stars: "Buy Stars", premium: "Premium", gift_rentals: "Gift Rentals",
+        my_rentals: "My Rentals", recent_orders: "Recent Orders", no_orders: "No orders yet.",
+        stars: "Stars", recipient: "RECIPIENT", myself: "Myself", enter_stars: "STARS QUANTITY (MIN 50)",
+        total: "Total Cost", buy_now: "Buy Stars", buy_premium: "Buy Premium"
+      },
+      ru: {
+        balance_label: "БАЛАНС МАГАЗИНА", deposit: "Пополнить", quick_actions: "Быстрые действия",
+        buy_stars: "Купить Stars", premium: "Премиум", gift_rentals: "Аренда подарков",
+        my_rentals: "Мои аренды", recent_orders: "Последние заказы", no_orders: "Заказов пока нет.",
+        stars: "Звёзды", recipient: "ПОЛУЧАТЕЛЬ", myself: "Себе", enter_stars: "КОЛИЧЕСТВО STARS (МИН 50)",
+        total: "Итого", buy_now: "Купить Stars", buy_premium: "Купить Премиум"
+      }
+    };
+
+    const FLAG_SVG = {
+      en: `<svg width="20" height="20" viewBox="0 0 24 24"><clipPath id="c1"><circle cx="12" cy="12" r="10"/></clipPath><g clip-path="url(#c1)"><rect width="24" height="24" fill="#012169"/><path d="M0 0l24 24M24 0L0 24" stroke="#fff" stroke-width="4"/><path d="M0 0l24 24M24 0L0 24" stroke="#C8102E" stroke-width="2"/><path d="M12 0v24M0 12h24" stroke="#fff" stroke-width="6"/><path d="M12 0v24M0 12h24" stroke="#C8102E" stroke-width="3.5"/></g></svg>`,
+      ru: `<svg width="20" height="20" viewBox="0 0 24 24"><clipPath id="c2"><circle cx="12" cy="12" r="10"/></clipPath><g clip-path="url(#c2)"><rect width="24" height="8" y="0" fill="#fff"/><rect width="24" height="8" y="8" fill="#0039A6"/><rect width="24" height="8" y="16" fill="#D52B1E"/></g></svg>`
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = "none"; }, 2800);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({ "Content-Type": "application/json", "X-Telegram-Init-Data": INIT_DATA }, opts.headers || {});
+      const res = await fetch(path, Object.assign({}, opts, { headers }));
+      return await res.json();
+    }
+
+    function applyLang() {
+      const lang = state.user.lang === "ru" ? "ru" : "en";
+      document.getElementById("langToggle").innerHTML = FLAG_SVG[lang];
+      document.getElementById("statLang").textContent = lang.toUpperCase();
+      document.querySelectorAll("[data-i18n]").forEach(el => {
+        const k = el.getAttribute("data-i18n");
+        if (I18N[lang][k]) el.textContent = I18N[lang][k];
+      });
+    }
+
+    function renderUser() {
+      const u = state.user;
+      const balStr = `$${Number(u.balance || 0).toFixed(2)}`;
+      document.getElementById("userName").textContent = u.name || "User";
+      document.getElementById("userHandle").textContent = u.username ? `@${u.username}` : `ID ${u.id}`;
+      const av = document.getElementById("userAvatar");
+      const tgPhoto = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.photo_url;
+      av.innerHTML = tgPhoto ? `<img src="${tgPhoto}" alt="" />` : (u.name || "U")[0].toUpperCase();
+      document.getElementById("topBal").textContent = balStr;
+      document.getElementById("homeBal").textContent = balStr;
+      document.getElementById("walletBal").textContent = balStr;
+      document.getElementById("statBal").textContent = balStr;
+      document.getElementById("statOrders").textContent = String(state.orders.length);
+      document.getElementById("depAddr").textContent = u.deposit_address || "Not set";
+      document.getElementById("depMemo").textContent = u.deposit_memo || `DEP${u.id}`;
+      const anonEl = document.getElementById("anonBadge");
+      anonEl.textContent = u.anonymous ? "ON" : "OFF";
+      anonEl.style.color = u.anonymous ? "#10b981" : "#94a3b8";
+      if (!document.getElementById("recInput").value && u.username) {
+        document.getElementById("recInput").value = `@${u.username}`;
+        syncRecDisplay();
+      }
+      renderHomeOrders();
+      applyLang();
+    }
+
+    function renderHomeOrders() {
+      const box = document.getElementById("homeOrders");
+      if (!state.orders.length) {
+        box.innerHTML = `<div class="muted">${I18N[state.user.lang || "en"].no_orders}</div>`;
+        return;
+      }
+      box.innerHTML = state.orders.slice(0, 6).map(o => `
+        <div class="list-row" style="cursor:default;">
+          <div>
+            <strong style="text-transform:capitalize;">${o.kind || "order"}</strong>
+            <div class="muted">${o.target || ""} • ${o.status || ""}</div>
+          </div>
+          <strong>$${Number(o.amount_usd || 0).toFixed(2)}</strong>
+        </div>
+      `).join("");
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      const v = document.getElementById(`view-${tab}`);
+      if (v) v.classList.add("active");
+      const n = document.getElementById(`nav-${tab}`);
+      if (n) n.classList.add("active");
+      if (tab === "rentals") {
+        if (!state.collectionsLoaded) loadCollections();
+        if (!document.getElementById("rentalGrid").children.length) loadListings(true);
+      }
+    }
+
+    // --- STARS & PREMIUM ---
+    function setShopMode(mode) {
+      document.getElementById("shop-stars-btn").classList.toggle("active", mode === "stars");
+      document.getElementById("shop-prem-btn").classList.toggle("active", mode === "premium");
+      document.getElementById("starsBox").style.display = mode === "stars" ? "block" : "none";
+      document.getElementById("premBox").style.display = mode === "premium" ? "block" : "none";
+    }
+    function syncRecDisplay() {
+      const v = document.getElementById("recInput").value.trim();
+      document.getElementById("recDisplay").textContent = v ? (v.startsWith("@") ? v : `@${v}`) : "@username";
+    }
+    function useMyself() {
+      if (!state.user.username) return showToast("Set a Telegram @username first.");
+      document.getElementById("recInput").value = `@${state.user.username}`;
+      syncRecDisplay();
+    }
+    function setStarsQty(q) {
+      document.getElementById("starsQty").value = q;
+      updateStarsPrice();
+    }
+    function updateStarsPrice() {
+      const q = Math.max(50, parseInt(document.getElementById("starsQty").value || "50", 10));
+      const cost = (q / 50) * (state.pricing.stars_per_50 || 0.81);
+      document.getElementById("starsCost").textContent = `$${cost.toFixed(2)}`;
+    }
+    function selectPrem(m) {
+      state.premMonths = m;
+      [3, 6, 12].forEach(x => document.getElementById(`plan-${x}`).classList.toggle("selected", x === m));
+    }
+
+    async function submitStarsOrder() {
+      const qty = parseInt(document.getElementById("starsQty").value || "0", 10);
+      const username = document.getElementById("recInput").value.trim();
+      if (qty < 50 || !username) return showToast("Enter valid Stars (min 50) and @username");
+      showToast("Processing Stars order...");
+      const res = await api("/api/order/stars", { method: "POST", body: JSON.stringify({ quantity: qty, username }) });
+      if (res.ok) {
+        state.user.balance = res.balance;
+        renderUser();
+        showToast("Stars order delivered!");
+        loadMe();
+      } else {
+        showToast(res.error || "Order failed");
+      }
+    }
+
+    async function submitPremOrder() {
+      const username = document.getElementById("recInput").value.trim();
+      if (!username) return showToast("Enter recipient @username");
+      showToast("Processing Premium order...");
+      const res = await api("/api/order/premium", { method: "POST", body: JSON.stringify({ months: state.premMonths, username }) });
+      if (res.ok) {
+        state.user.balance = res.balance;
+        renderUser();
+        showToast("Premium order delivered!");
+        loadMe();
+      } else {
+        showToast(res.error || "Order failed");
+      }
+    }
+
+    // --- RENTALS (INFINITE SCROLL + REAL PHOTOS) ---
+    function setRentalCat(cat) {
+      state.rentalCat = cat;
+      state.rentalCol = null;
+      ["gifts", "usernames", "numbers"].forEach(c => document.getElementById(`cat-${c}`).classList.toggle("active", c === cat));
+      document.getElementById("colChips").style.display = cat === "gifts" ? "flex" : "none";
+      loadListings(true);
+    }
+
+    async function loadCollections() {
+      state.collectionsLoaded = true;
+      const res = await api("/api/collections");
+      const cols = (res.ok && res.data && res.data.collections) ? res.data.collections : [];
+      const wrap = document.getElementById("colChips");
+      wrap.innerHTML = `<button class="chip active" onclick="pickCol(null, this)">All Gifts</button>` +
+        cols.map(c => `<button class="chip" onclick="pickCol('${c.address}', this)">${c.name}</button>`).join("");
+    }
+
+    function pickCol(addr, el) {
+      state.rentalCol = addr;
+      document.querySelectorAll("#colChips .chip").forEach(c => c.classList.remove("active"));
+      if (el) el.classList.add("active");
+      loadListings(true);
+    }
+
+    function getGiftImage(item) {
+      if (item.image) return item.image;
+      if (item.preview_url) return item.preview_url;
+      if (state.rentalCat === "gifts" && item.name && item.name.includes("#")) {
+        const [rawSlug, rawNum] = item.name.split("#");
+        const slug = rawSlug.toLowerCase().replace(/[^a-z0-9]/g, "");
+        const num = rawNum.replace(/[^0-9]/g, "");
+        if (slug && num) return `https://nft.fragment.com/gift/${slug}-${num}.webp`;
+      }
+      return null;
+    }
+
+    async function loadListings(reset = false) {
+      if (state.rentalLoading) return;
+      if (!reset && !state.rentalHasMore) return;
+      state.rentalLoading = true;
+      const grid = document.getElementById("rentalGrid");
+      const sent = document.getElementById("scrollSentinel");
+      if (reset) {
+        grid.innerHTML = "";
+        state.rentalCursor = null;
+        state.rentalHasMore = true;
+      }
+      sent.textContent = "Loading...";
+      const qs = new URLSearchParams({ category: state.rentalCat, limit: "12" });
+      if (state.rentalCol) qs.set("collection", state.rentalCol);
+      if (state.rentalCursor) qs.set("cursor", state.rentalCursor);
+      const res = await api(`/api/listings?${qs.toString()}`);
+      state.rentalLoading = false;
+      if (!res.ok) {
+        sent.textContent = res.error || "Failed to load";
+        return;
+      }
+      const items = (res.data && res.data.items) || [];
+      state.rentalCursor = (res.data && res.data.next_cursor) || null;
+      state.rentalHasMore = Boolean(state.rentalCursor);
+
+      items.forEach(it => {
+        const imgUrl = getGiftImage(it);
+        const minDays = Math.max(Number(it.min_days || 2), 1);
+        const priceDay = it.price_per_day_usd ? `$${Number(it.price_per_day_usd).toFixed(2)}/d` : (it.price_per_day_ton ? `${it.price_per_day_ton} TON/d` : "Quote");
+        const mediaHtml = imgUrl
+          ? `<img src="${imgUrl}" loading="lazy" onerror="this.style.display='none'" alt="" />`
+          : `<svg width="46" height="46" viewBox="0 0 24 24" fill="#3b82f6"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>`;
+        const nftBtn = it.nft_link ? `<a href="${it.nft_link}" target="_blank" style="font-size:11px;color:#93c5fd;text-decoration:none;">View NFT ↗</a>` : "";
+        const card = document.createElement("div");
+        card.className = "nft-card";
+        card.innerHTML = `
+          <div class="nft-media">${mediaHtml}</div>
+          <div class="nft-body">
+            <div class="nft-name">${it.name || it.address.slice(0, 10)}</div>
+            <div class="nft-price">${priceDay}</div>
+            <div class="row-between"><span class="nft-sub">Min ${minDays}d</span>${nftBtn}</div>
+            <button class="btn btn-primary btn-sm" onclick="rentItem('${it.address}', ${minDays})">Rent (${minDays}d)</button>
+          </div>`;
+        grid.appendChild(card);
+      });
+      sent.textContent = state.rentalHasMore ? "Scroll for more..." : (grid.children.length ? "All items loaded" : "No items found");
+    }
+
+    async function rentItem(address, days) {
+      showToast("Creating rental...");
+      const res = await api("/api/order/rental", { method: "POST", body: JSON.stringify({ address, days }) });
+      if (res.ok) {
+        state.user.balance = res.balance;
+        renderUser();
+        showToast("Rental created!");
+        openMyRentals();
+      } else {
+        showToast(res.error || "Rental failed");
+      }
+    }
+
+    // --- MY RENTALS & TONCONNECT ---
+    async function openMyRentals() {
+      switchTab("myrentals");
+      const list = document.getElementById("myRentalsList");
+      list.innerHTML = `<div class="spinner">Loading active rentals...</div>`;
+      const res = await api("/api/my-rentals");
+      const items = (res.ok && res.data && res.data.items) ? res.data.items : [];
+      if (!items.length) {
+        list.innerHTML = `<div class="card muted">No active rentals found.</div>`;
+        return;
+      }
+      list.innerHTML = items.map(it => `
+        <div class="card">
+          <div class="row-between" style="margin-bottom:10px;">
+            <div><strong>${it.name || "Gift"} #${it.id}</strong><div class="muted">${it.state} • ${it.days}d</div></div>
+          </div>
+          <div class="grid-2">
+            <button class="btn btn-ghost btn-sm" onclick="extendRental(${it.id})">+ Extend (2d)</button>
+            <button class="btn btn-primary btn-sm" onclick="openTonConnect(${it.id})">Assign to Fragment</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function extendRental(rid) {
+      showToast(`Extending #${rid}...`);
+      const res = await api(`/api/rentals/${rid}/extend`, { method: "POST", body: JSON.stringify({ days: 2 }) });
+      showToast(res.ok ? `Extended #${rid}!` : (res.error || "Extend failed"));
+      if (res.ok) openMyRentals();
+    }
+
+    function openTonConnect(rid) {
+      state.activeTcRid = rid;
+      document.getElementById("tcRid").textContent = rid;
+      document.getElementById("tcBox").style.display = "block";
+      document.getElementById("tcInput").focus();
+    }
+
+    async function submitTonConnect() {
+      const url = document.getElementById("tcInput").value.trim();
+      if (!url.startsWith("tc://")) return showToast("Link must start with tc://");
+      showToast("Connecting to Fragment...");
+      const res = await api(`/api/rentals/${state.activeTcRid}/tonconnect`, { method: "POST", body: JSON.stringify({ tonconnect_url: url }) });
+      if (res.ok) {
+        showToast("Connected to Fragment!");
+        document.getElementById("tcInput").value = "";
+        document.getElementById("tcBox").style.display = "none";
+      } else {
+        showToast(res.error || "Connection failed");
+      }
+    }
+
+    // --- SETTINGS & UTILS ---
+    document.getElementById("langToggle").onclick = async () => {
+      state.user.lang = state.user.lang === "ru" ? "en" : "ru";
+      applyLang();
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ lang: state.user.lang }) });
+    };
+
+    async function toggleAnon() {
+      state.user.anonymous = !state.user.anonymous;
+      renderUser();
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ anonymous: state.user.anonymous }) });
+    }
+
+    function copyText(id) {
+      const txt = document.getElementById(id).textContent.trim();
+      navigator.clipboard.writeText(txt).then(() => showToast("Copied!"));
+    }
+
+    // Infinite Scroll Observer
+    const observer = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting && document.getElementById("view-rentals").classList.contains("active")) {
+        loadListings(false);
+      }
+    }, { rootMargin: "160px" });
+    observer.observe(document.getElementById("scrollSentinel"));
+
+    async function loadMe() {
+      const res = await api("/api/me");
+      if (res.ok) {
+        state.user = res.user;
+        state.pricing = res.pricing || state.pricing;
+        state.orders = res.orders || [];
+        renderUser();
+      }
+    }
+
+    loadMe();
+  </script>
+</body>
+</html>
+
+
+
+
+
+
