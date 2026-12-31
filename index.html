@@ -1172,7 +1172,9 @@
     }
 
     function copyProfileLink() {
-      const link = `https://t.me/Tehxieod8ejixiebot?start=u_${state.user.id}`;
+      const botUser = (window.BOT_USERNAME || "smug00800").replace(/^@/, "");
+      const link = `https://t.me/${botUser}?start=u_${userId}`;
+
       navigator.clipboard.writeText(link).then(() => showToast(tr("copied")));
     }
 
