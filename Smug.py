@@ -48,7 +48,7 @@ pyrogram.utils.MIN_CHAT_ID = -999999999999
 # ==========================================
 API_ID = 32598458
 API_HASH = "80a50d56d73c6e2a6d3174c7d9edadc3"
-BOT_TOKEN = os.getenv("BOT_TOKEN", "9182438411:AAF-VpgkF36z9IdbNpH-sqAFI80dOd5yBPk").strip()
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9079845194:AAEWLEMVhXCNT05LCGaawk8Vku-r-bs-zo4").strip()
 HELPER_BOT_TOKEN = os.getenv("HELPER_BOT_TOKEN", "9187714371:AAE5i8Yo57SFi24txbbJr-qLq9qYZXrbvaU").strip()
 OWNER_IDS = [8798465416, 8686340235]
 LOG_CHANNEL_ID = -1005741862388
@@ -800,6 +800,30 @@ async def probe_provider_health() -> dict:
 TEXTS = {
     "en": {
         "welcome": "{star} <b>Welcome to Smug Market!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
+        "onboard_lang": "{lang} <b>Select your language / Выберите язык</b>\n\nChoose your preferred language to continue:",
+        "onboard_tos": (
+            "{info} <b>Terms &amp; Conditions</b>\n\n"
+            "• Minimum deposit: <code>$0.50</code> (5% fee on Tonkeeper &amp; xRocket).\n"
+            "• Deposits are non-refundable once credited.\n"
+            "• Fragment deliveries may take 5–10 minutes; failed orders are refunded to your balance.\n"
+            "• Keep your backup/login key private.\n\n"
+            "Tap <b>Accept</b> to continue."
+        ),
+        "onboard_key": (
+            "{confirm} <b>Your Backup / Login Key</b>\n\n"
+            "<code>{key}</code>\n\n"
+            "{warn} <b>Save &amp; keep this key safe!</b> If you lose this Telegram account, you can use this key to transfer your balance and history.\n\n"
+            "Tap <b>Done</b> when saved."
+        ),
+        "btn_accept": "Accept",
+        "btn_done": "Done",
+        "rentals_home_title": "{ton} <b>Rentals — Choose Category</b>",
+        "rentals_cats_title": "{ton} <b>Gift Rentals — Categories</b> (Page <code>{page}/{total}</code>)",
+        "btn_all_gifts": "All Gifts",
+        "btn_next": "Next",
+        "btn_quote": "Quote",
+        "my_rentals_title": "{clock} <b>My Gift Rentals ({state})</b>",
+        "btn_extend": "Extend",
         "locked_msg": "{block} <b>You have been locked.</b>\nContact support.",
         "locked_plain": "You have been locked. Contact support.",
         "btn_stars": "Stars", "btn_premium": "Premium", "btn_rentals": "Gift Rentals",
@@ -854,6 +878,30 @@ TEXTS = {
     },
     "ru": {
         "welcome": "{star} <b>Добро пожаловать в Smug Market!</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
+        "onboard_lang": "{lang} <b>Выберите язык / Select your language</b>\n\nВыберите язык для продолжения:",
+        "onboard_tos": (
+            "{info} <b>Условия использования</b>\n\n"
+            "• Минимальный депозит: <code>$0.50</code> (комиссия 5% для Tonkeeper и xRocket).\n"
+            "• Зачисленные депозиты возврату не подлежат.\n"
+            "• Доставка через Fragment может занимать 5–10 минут; при ошибке средства возвращаются на баланс.\n"
+            "• Храните резервный ключ входа в секрете.\n\n"
+            "Нажмите <b>Принять</b>, чтобы продолжить."
+        ),
+        "onboard_key": (
+            "{confirm} <b>Ваш резервный ключ входа</b>\n\n"
+            "<code>{key}</code>\n\n"
+            "{warn} <b>Сохраните и храните этот ключ!</b> Если вы потеряете доступ к аккаунту Telegram, он поможет перенести баланс и историю.\n\n"
+            "Нажмите <b>Готово</b> после сохранения."
+        ),
+        "btn_accept": "Принять",
+        "btn_done": "Готово",
+        "rentals_home_title": "{ton} <b>Аренда — Выберите категорию</b>",
+        "rentals_cats_title": "{ton} <b>Аренда подарков — Коллекции</b> (Стр. <code>{page}/{total}</code>)",
+        "btn_all_gifts": "Все подарки",
+        "btn_next": "Далее",
+        "btn_quote": "Расчёт",
+        "my_rentals_title": "{clock} <b>Мои аренды ({state})</b>",
+        "btn_extend": "Продлить",
         "locked_msg": "{block} <b>Ваш аккаунт заблокирован.</b>\nОбратитесь в поддержку.",
         "locked_plain": "Ваш аккаунт заблокирован. Обратитесь в поддержку.",
         "btn_stars": "Звёзды", "btn_premium": "Премиум", "btn_rentals": "Аренда подарков",
@@ -1651,8 +1699,11 @@ async def start_cmd(client, message: Message):
     u = await get_user_async(fu.id, fu.first_name, extract_username_from_obj(fu))
     user_states.pop(fu.id, None)
     save_user_session_bg(fu.id)
-    text = t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF")
-    await send_media_slot("start.mp4", message.chat.id, text, main_kb(u))
+    kb = [[
+        btn("English", callback_data="onboard_lang:en", style="primary", emoji_key="en"),
+        btn("Русский", callback_data="onboard_lang:ru", style="primary", emoji_key="ru"),
+    ]]
+    await send_ui(message.chat.id, t_u(u, "onboard_lang"), kb)
 
 
 async def inline_query_handler(client, iq: InlineQuery):
@@ -1965,8 +2016,8 @@ async def _show_gift_collections(chat_id: int, msg_id: int, u: dict, page: int =
         "collection_addr": None, "items": [], "cursor": None, "next_cursor": None, "prev_cursors": [],
     }
 
-    lines = [f"{pe('ton')} <b>Gift Rentals — Categories</b> (Page <code>{page + 1}/{total_pages}</code>)\n"]
-    kb = [[btn("All Gifts", callback_data="rent_cat_all:gifts", style="success")]]
+    lines = [t_u(u, "rentals_cats_title", page=page + 1, total=total_pages) + "\n"]
+    kb = [[btn(t_u(u, "btn_all_gifts"), callback_data="rent_cat_all:gifts", style="success")]]
     for idx, c in enumerate(chunk):
         global_idx = page * per_page + idx
         cname = str(c.get("name") or "Collection")
@@ -1975,9 +2026,9 @@ async def _show_gift_collections(chat_id: int, msg_id: int, u: dict, page: int =
 
     nav = []
     if page > 0:
-        nav.append(btn("Back", callback_data=f"gift_col_pg:{page - 1}", emoji_key="back"))
+        nav.append(btn(t_u(u, "btn_back"), callback_data=f"gift_col_pg:{page - 1}", emoji_key="back"))
     if page + 1 < total_pages:
-        nav.append(btn("Next", callback_data=f"gift_col_pg:{page + 1}", emoji_key="next"))
+        nav.append(btn(t_u(u, "btn_next"), callback_data=f"gift_col_pg:{page + 1}", emoji_key="next"))
     if nav:
         kb.append(nav)
     kb.append([btn(t_u(u, "btn_back"), callback_data="menu_rentals:home", emoji_key="back")])
@@ -2004,7 +2055,9 @@ async def _show_rental_listings(
         "items": items, "cursor": cursor, "next_cursor": next_cursor, "prev_cursors": prev_stack,
     }
 
-    title = html.escape(collection_name or f"{category.title()} Rentals")
+    is_ru = u.get("lang") == "ru"
+    cat_ru = {"gifts": "Подарки", "usernames": "Юзернеймы", "numbers": "Номера"}.get(category, category.title())
+    title = html.escape(collection_name or (f"{cat_ru} — Аренда" if is_ru else f"{category.title()} Rentals"))
     lines = [f"{pe('ton')} <b>{title}</b>\n"]
     for it in items:
         addr = it.get("address", "")
@@ -2019,14 +2072,16 @@ async def _show_rental_listings(
             price_str = f" — <code>${apply_rental_markup(float(raw_ton) * ton_rate):.2f}/d</code>"
         nft_url = build_nft_link(it)
         link_html = f' <a href="{html.escape(nft_url)}">NFT</a>' if nft_url else ""
-        lines.append(f"• <b>{html.escape(name)}</b>{price_str} (min {min_d}d){link_html}")
+        d_lbl = "мин" if is_ru else "min"
+        lines.append(f"• <b>{html.escape(name)}</b>{price_str} ({d_lbl} {min_d}d){link_html}")
 
-    kb = [[btn(f"Quote {str(it.get('name') or it.get('address', '')[:12])[:22]}", callback_data=f"rent_pick:{idx}")] for idx, it in enumerate(items)]
+    q_lbl = t_u(u, "btn_quote")
+    kb = [[btn(f"{q_lbl} {str(it.get('name') or it.get('address', '')[:12])[:20]}", callback_data=f"rent_pick:{idx}")] for idx, it in enumerate(items)]
     nav = []
     if prev_stack:
-        nav.append(btn("Back", callback_data="rent_prev", emoji_key="back"))
+        nav.append(btn(t_u(u, "btn_back"), callback_data="rent_prev", emoji_key="back"))
     if next_cursor:
-        nav.append(btn("Next", callback_data="rent_next", emoji_key="next"))
+        nav.append(btn(t_u(u, "btn_next"), callback_data="rent_next", emoji_key="next"))
     if nav:
         kb.append(nav)
     back_target = "menu_rentals:gifts" if category == "gifts" else "menu_rentals:home"
@@ -2041,15 +2096,17 @@ async def _show_my_rentals(chat_id: int, msg_id: int, u: dict, state: str = "act
     data = res.get("data") or {}
     items = (data.get("items") or [])[:6]
     rental_cache[chat_id] = {**(rental_cache.get(chat_id) or {}), "my_state": state, "my_next_cursor": data.get("next_cursor")}
-    lines = [f"{pe('clock')} <b>My Gift Rentals ({html.escape(state)})</b>\n"]
+    st_lbl = ("активные" if u.get("lang") == "ru" else state)
+    lines = [t_u(u, "my_rentals_title", state=html.escape(st_lbl)) + "\n"]
     kb = []
+    ext_lbl = t_u(u, "btn_extend")
     for it in items:
         rid = it.get("id")
         lines.append(f"• <code>#{rid}</code> {html.escape(str(it.get('name') or 'Gift'))} — <code>{it.get('state')}</code> ({it.get('days')}d)")
-        kb.append([btn(f"Extend #{rid}", callback_data=f"rent_ext:{rid}:2"), btn(f"TON #{rid}", callback_data=f"rent_tc:{rid}", style="success")])
+        kb.append([btn(f"{ext_lbl} #{rid}", callback_data=f"rent_ext:{rid}:2"), btn(f"TON #{rid}", callback_data=f"rent_tc:{rid}", style="success")])
     nav = []
     if data.get("next_cursor"):
-        nav.append(btn("Next", callback_data="my_rentals_next", emoji_key="next"))
+        nav.append(btn(t_u(u, "btn_next"), callback_data="my_rentals_next", emoji_key="next"))
     nav.append(btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back"))
     kb.append(nav)
     return await edit_ui(chat_id, msg_id, "\n".join(lines), kb)
@@ -2107,6 +2164,35 @@ async def cb_handler(client, cb: CallbackQuery):
         return
     chat_id, msg_id = cb.message.chat.id, cb.message.id
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+
+    # --- ONBOARDING FLOW (LANGUAGE -> TOS -> BACKUP KEY -> DONE) ---
+    if data.startswith("onboard_lang:"):
+        lang = data.split(":")[1]
+        if lang not in ("en", "ru"):
+            lang = "en"
+        await set_user_fields_async(uid, {"lang": lang})
+        u["lang"] = lang
+        delete_ui(chat_id, msg_id)
+        kb = [[btn(t_u(u, "btn_accept"), callback_data="onboard_accept", style="success", emoji_key="confirm")]]
+        await send_ui(chat_id, t_u(u, "onboard_tos"), kb)
+        return
+
+    if data == "onboard_accept":
+        delete_ui(chat_id, msg_id)
+        key = u.get("login_key")
+        if not key:
+            raw = uuid.uuid4().hex[:16].upper()
+            key = f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}"
+            await set_user_fields_async(uid, {"login_key": key})
+        kb = [[btn(t_u(u, "btn_done"), callback_data="onboard_done", style="success", emoji_key="confirm")]]
+        await send_ui(chat_id, t_u(u, "onboard_key", key=html.escape(key)), kb)
+        return
+
+    if data == "onboard_done":
+        await bot_api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg_id, "reply_markup": {"inline_keyboard": []}})
+        text = t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF")
+        await send_media_slot("start.mp4", chat_id, text, main_kb(u))
+        return
 
     # --- BROADCAST BUILDER CALLBACKS ---
     if data.startswith("bc:") and uid in OWNER_IDS:
@@ -2173,7 +2259,8 @@ async def cb_handler(client, cb: CallbackQuery):
         return await edit_ui(chat_id, msg_id, t_u(u, "ask_stars_qty"), back_kb(u))
 
     if data == "menu_premium":
-        kb = [[btn(f"{m} months - ${PREMIUM_PRICES[m]:.2f}", callback_data=f"prem_plan:{m}:{PREMIUM_PRICES[m]}", style="primary", emoji_key="premium")] for m in (3, 6, 12)]
+        m_lbl = "мес." if u.get("lang") == "ru" else "months"
+        kb = [[btn(f"{m} {m_lbl} - ${PREMIUM_PRICES[m]:.2f}", callback_data=f"prem_plan:{m}:{PREMIUM_PRICES[m]}", style="primary", emoji_key="premium")] for m in (3, 6, 12)]
         kb.append([btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")])
         return await edit_ui(chat_id, msg_id, t_u(u, "ask_prem_plan"), kb)
 
@@ -2186,17 +2273,19 @@ async def cb_handler(client, cb: CallbackQuery):
 
     if data.startswith("menu_rentals:"):
         cat = data.split(":")[1]
+        is_ru = u.get("lang") == "ru"
         if cat == "home":
             kb = [
-                [btn("Gifts", callback_data="menu_rentals:gifts", style="primary", emoji_key="ton")],
-                [btn("Usernames", callback_data="menu_rentals:usernames", style="primary", emoji_key="self"),
-                 btn("Numbers", callback_data="menu_rentals:numbers", style="primary", emoji_key="info")],
+                [btn("Подарки" if is_ru else "Gifts", callback_data="menu_rentals:gifts", style="primary", emoji_key="ton")],
+                [btn("Юзернеймы" if is_ru else "Usernames", callback_data="menu_rentals:usernames", style="primary", emoji_key="self"),
+                 btn("Номера" if is_ru else "Numbers", callback_data="menu_rentals:numbers", style="primary", emoji_key="info")],
                 [btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")],
             ]
-            return await edit_ui(chat_id, msg_id, f"{pe('ton')} <b>Rentals — Choose Category</b>", kb)
+            return await edit_ui(chat_id, msg_id, t_u(u, "rentals_home_title"), kb)
         if cat == "gifts":
             return await _show_gift_collections(chat_id, msg_id, u, page=0)
-        return await _show_rental_listings(chat_id, msg_id, u, category=cat, collection_name=cat.title())
+        cat_name = {"usernames": "Юзернеймы", "numbers": "Номера"}.get(cat, cat.title()) if is_ru else cat.title()
+        return await _show_rental_listings(chat_id, msg_id, u, category=cat, collection_name=cat_name)
 
     if data.startswith("gift_col_pg:"):
         return await _show_gift_collections(chat_id, msg_id, u, page=int(data.split(":")[1]))
@@ -2210,7 +2299,7 @@ async def cb_handler(client, cb: CallbackQuery):
         return await _show_rental_listings(chat_id, msg_id, u, category="gifts", collection_addr=col.get("address"), collection_name=col.get("name"))
 
     if data.startswith("rent_cat_all:"):
-        return await _show_rental_listings(chat_id, msg_id, u, category="gifts", collection_name="All Gifts")
+        return await _show_rental_listings(chat_id, msg_id, u, category="gifts", collection_name=t_u(u, "btn_all_gifts"))
 
     if data == "rent_next":
         cache = rental_cache.get(chat_id) or {}
@@ -2278,7 +2367,10 @@ async def cb_handler(client, cb: CallbackQuery):
             return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
         _, rid_s, days_s = data.split(":")
         res = await extend_rental_api(int(rid_s), int(days_s))
-        msg = f"{pe('confirm')} Extended #{rid_s}!" if res.get("ok") else f"{pe('reject')} {html.escape(str(res.get('error')))}"
+        if res.get("ok"):
+            msg = f"{pe('confirm')} Продлено #{rid_s}!" if u.get("lang") == "ru" else f"{pe('confirm')} Extended #{rid_s}!"
+        else:
+            msg = f"{pe('reject')} {html.escape(str(res.get('error')))}"
         return await edit_ui(chat_id, msg_id, msg, back_kb(u, "my_rentals"))
 
     if data == "recipient_self":
@@ -2373,7 +2465,8 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "dep_ton":
         memo = f"DEP{uid}"
         tk_url = f"https://app.tonkeeper.com/transfer/{urllib.parse.quote(TON_DEPOSIT_ADDRESS)}?text={urllib.parse.quote(memo)}"
-        kb = [[btn("Open in Tonkeeper", url=tk_url, style="success", emoji_key="ton")], [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]]
+        tk_lbl = "Открыть в Tonkeeper" if u.get("lang") == "ru" else "Open in Tonkeeper"
+        kb = [[btn(tk_lbl, url=tk_url, style="success", emoji_key="ton")], [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]]
         return await edit_ui(chat_id, msg_id, t_u(u, "ton_deposit", addr=TON_DEPOSIT_ADDRESS, memo=memo), kb)
     if data == "dep_xrocket":
         user_states[uid] = {"step": "XROCKET_AMT"}
@@ -2383,7 +2476,9 @@ async def cb_handler(client, cb: CallbackQuery):
         curr = u.get("lang", "en")
         return await edit_ui(chat_id, msg_id, t_u(u, "lang_menu"), [[btn("English", callback_data="set_lang:en", style="success" if curr == "en" else "primary", emoji_key="en"), btn("Русский", callback_data="set_lang:ru", style="success" if curr == "ru" else "primary", emoji_key="ru")], [btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")]])
     if data.startswith("set_lang:"):
-        await set_user_fields_async(uid, {"lang": data.split(":")[1]})
+        lang = data.split(":")[1]
+        await set_user_fields_async(uid, {"lang": lang})
+        u["lang"] = lang
         return await edit_ui(chat_id, msg_id, t_u(u, "lang_saved"), back_kb(u))
     if data == "menu_support":
         user_states[uid] = {"step": "SUPPORT_MSG"}
@@ -2407,6 +2502,7 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "toggle_anon":
         new_val = not bool(u.get("anonymous"))
         await set_user_fields_async(uid, {"anonymous": new_val})
+        u["anonymous"] = new_val
         return await edit_ui(chat_id, msg_id, t_u(u, "settings_menu", anon_st="ON" if new_val else "OFF"), settings_kb(u))
     if data == "set_rain":
         return await edit_ui(chat_id, msg_id, t_u(u, "rain_settings", mins=u.get("rain_activity_min", 10), blocked_cnt=len(u.get("rain_blocked", []))), rain_settings_kb(u))
@@ -2415,6 +2511,7 @@ async def cb_handler(client, cb: CallbackQuery):
     if data.startswith("set_act:"):
         mins = int(data.split(":")[1])
         await set_user_fields_async(uid, {"rain_activity_min": mins})
+        u["rain_activity_min"] = mins
         return await edit_ui(chat_id, msg_id, t_u(u, "rain_settings", mins=mins, blocked_cnt=len(u.get("rain_blocked", []))), rain_settings_kb(u))
     if data == "rain_block":
         user_states[uid] = {"step": "RAIN_BLOCK_USER"}
