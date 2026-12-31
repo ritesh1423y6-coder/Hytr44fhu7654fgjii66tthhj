@@ -96,7 +96,7 @@ TON_API_KEY = os.getenv(
     "TON_API_KEY",
     "AFCKLHEJ3Z2LSRIAAAAGMDK2UXIQZ53UXQ45ARODC5BD2RZBOYM3E3R5HPHCY33X36IZMJI",
 )
-XROCKET_API_KEY = os.getenv("XROCKET_API_KEY", "YAHAN_XROCKET_API_KEY_DALO")
+XROCKET_API_KEY = os.getenv("XROCKET_API_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto")
 DEPOSIT_FEE_PERCENT = 2.0
 TON_USD_RATE = 3.50
 GRAM_USD_RATE = 0.002
@@ -938,7 +938,7 @@ def main_kb(u_doc: dict) -> list:
     return [
         [btn(t_u(u_doc, "btn_stars"), callback_data="menu_stars", style="primary", emoji_key="star"),
          btn(t_u(u_doc, "btn_premium"), callback_data="menu_premium", style="primary", emoji_key="premium")],
-        [btn(t_u(u_doc, "btn_rentals"), callback_data="menu_rentals:gifts", style="primary", emoji_key="ton"),
+        [btn(t_u(u_doc, "btn_rentals"), callback_data="menu_rentals:home", style="primary", emoji_key="ton"),
          btn(t_u(u_doc, "btn_my_rentals"), callback_data="my_rentals", style="primary", emoji_key="clock")],
         [btn(t_u(u_doc, "btn_wallet"), callback_data="menu_wallet", style="success", emoji_key="wallet")],
         [btn(t_u(u_doc, "btn_lang"), callback_data="menu_lang", style="primary", emoji_key="lang"),
@@ -1002,8 +1002,8 @@ async def render_order_summary(uid: int, chat_id: int, edit_msg_id: int = None):
     elif order["type"] == "premium":
         item = f"<code>Telegram Premium ({order['qty_or_months']} Months)</code>"
     else:
-        item = f"<code>Gift Rental: {html.escape(order.get('name', order['address']))} ({order['days']}d)</code>"
-    target = order.get("recipient") or order.get("address", "")
+        item = f"<code>Rental: {html.escape(order.get('name', order['address']))} ({order['days']}d)</code>"
+    target = order.get("recipient") or order.get("name") or order.get("address", "")
     sufficient = bal + 1e-6 >= cost
     text = (
         t_u(u, "order_ok", item=item, recipient=target, cost=cost, bal=bal)
@@ -1298,6 +1298,7 @@ async def web_order_rental(request: web.Request):
         return web.json_response({"ok": False, "error": q_res.get("error", "Quote failed")}, status=400)
     quote = (q_res.get("data") or {}).get("quote") or {}
     cost = float(quote.get("total_usd") or 0.0)
+    gift_name = quote.get("name") or "Gift Rental"
     uid = int(u["_id"])
     async with get_user_lock(uid):
         if not await deduct_balance_async(uid, cost):
@@ -1305,12 +1306,15 @@ async def web_order_rental(request: web.Request):
         res = await create_rental_api(addr, days, max_price_usd=cost, reference=f"web-{uid}")
         if res.get("ok"):
             inc_stat_bg("rentals_ok", 1)
-            rid = (res.get("rental") or {}).get("id")
-            record_order_event_bg("rental", "completed", uid, addr, cost, extra_id=rid)
-            return web.json_response({"ok": True, "rental": res.get("rental"), "balance": round(float(user_cache[uid]["balance"]), 2)})
+            rental_obj = res.get("rental") or {}
+            rid = rental_obj.get("id")
+            log_name = rental_obj.get("name") or gift_name
+            record_order_event_bg("rental", "completed", uid, log_name, cost, extra_id=rid)
+            return web.json_response({"ok": True, "rental": rental_obj, "balance": round(float(user_cache[uid]["balance"]), 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("rentals_fail", 1)
         inc_stat_bg("refund_count", 1)
+        record_order_event_bg("rental", "refunded", uid, gift_name, cost, error=str(res.get("error")))
         return web.json_response({"ok": False, "error": res.get("error", "Rental failed")}, status=400)
 
 
@@ -1685,7 +1689,7 @@ async def _show_gift_collections(chat_id: int, msg_id: int, u: dict, page: int =
         nav.append(btn("Next", callback_data=f"gift_col_pg:{page + 1}", emoji_key="next"))
     if nav:
         kb.append(nav)
-    kb.append([btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")])
+    kb.append([btn(t_u(u, "btn_back"), callback_data="menu_rentals:home", emoji_key="back")])
     return await edit_ui(chat_id, msg_id, "\n".join(lines), kb)
 
 
@@ -1699,7 +1703,7 @@ async def _show_rental_listings(
     cursor: str = None,
     prev_cursors: list = None,
 ):
-    res = await list_rentals_api(category="gifts", collection=collection_addr, limit=6, cursor=cursor)
+    res = await list_rentals_api(category=category, collection=collection_addr, limit=6, cursor=cursor)
     if not res.get("ok"):
         return await edit_ui(chat_id, msg_id, f"{pe('reject')} <code>{html.escape(str(res.get('error')))}</code>", back_kb(u))
     data = res.get("data") or {}
@@ -1709,7 +1713,7 @@ async def _show_rental_listings(
 
     existing = rental_cache.get(chat_id) or {}
     rental_cache[chat_id] = {
-        "category": "gifts",
+        "category": category,
         "collections": existing.get("collections"),
         "col_page": existing.get("col_page", 0),
         "collection_addr": collection_addr,
@@ -1720,7 +1724,7 @@ async def _show_rental_listings(
         "prev_cursors": prev_stack,
     }
 
-    title = html.escape(collection_name or "Gift Rentals")
+    title = html.escape(collection_name or f"{category.title()} Rentals")
     lines = [f"{pe('ton')} <b>{title}</b>\n"]
     for it in items:
         addr = it.get("address", "")
@@ -1742,7 +1746,8 @@ async def _show_rental_listings(
         nav.append(btn("Next", callback_data="rent_next", emoji_key="next"))
     if nav:
         kb.append(nav)
-    kb.append([btn(t_u(u, "btn_back"), callback_data="menu_rentals:gifts", emoji_key="back")])
+    back_target = "menu_rentals:gifts" if category == "gifts" else "menu_rentals:home"
+    kb.append([btn(t_u(u, "btn_back"), callback_data=back_target, emoji_key="back")])
     return await edit_ui(chat_id, msg_id, "\n".join(lines), kb)
 
 
@@ -1868,7 +1873,18 @@ async def cb_handler(client, cb: CallbackQuery):
         return await edit_ui(chat_id, msg_id, t_u(u, "ask_recipient"), [[btn(t_u(u, "btn_myself"), callback_data="recipient_self", style="success", emoji_key="self")], [btn(t_u(u, "btn_back"), callback_data="menu_premium", emoji_key="back")]])
 
     if data.startswith("menu_rentals:"):
-        return await _show_gift_collections(chat_id, msg_id, u, page=0)
+        cat = data.split(":")[1]
+        if cat == "home":
+            kb = [
+                [btn("Gifts", callback_data="menu_rentals:gifts", style="primary", emoji_key="ton")],
+                [btn("Usernames", callback_data="menu_rentals:usernames", style="primary", emoji_key="self"),
+                 btn("Numbers", callback_data="menu_rentals:numbers", style="primary", emoji_key="info")],
+                [btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")],
+            ]
+            return await edit_ui(chat_id, msg_id, f"{pe('ton')} <b>Rentals — Choose Category</b>", kb)
+        if cat == "gifts":
+            return await _show_gift_collections(chat_id, msg_id, u, page=0)
+        return await _show_rental_listings(chat_id, msg_id, u, category=cat, collection_name=cat.title())
 
     if data.startswith("gift_col_pg:"):
         return await _show_gift_collections(chat_id, msg_id, u, page=int(data.split(":")[1]))
@@ -1891,7 +1907,7 @@ async def cb_handler(client, cb: CallbackQuery):
             return
         prev_stack = list(cache.get("prev_cursors") or [])
         prev_stack.append(cache.get("cursor"))
-        return await _show_rental_listings(chat_id, msg_id, u, category="gifts", collection_addr=cache.get("collection_addr"), collection_name=cache.get("collection_name"), cursor=next_cur, prev_cursors=prev_stack)
+        return await _show_rental_listings(chat_id, msg_id, u, category=cache.get("category", "gifts"), collection_addr=cache.get("collection_addr"), collection_name=cache.get("collection_name"), cursor=next_cur, prev_cursors=prev_stack)
 
     if data == "rent_prev":
         cache = rental_cache.get(chat_id) or {}
@@ -1899,20 +1915,20 @@ async def cb_handler(client, cb: CallbackQuery):
         if not prev_stack:
             return
         prev_cur = prev_stack.pop()
-        return await _show_rental_listings(chat_id, msg_id, u, category="gifts", collection_addr=cache.get("collection_addr"), collection_name=cache.get("collection_name"), cursor=prev_cur, prev_cursors=prev_stack)
+        return await _show_rental_listings(chat_id, msg_id, u, category=cache.get("category", "gifts"), collection_addr=cache.get("collection_addr"), collection_name=cache.get("collection_name"), cursor=prev_cur, prev_cursors=prev_stack)
 
     if data.startswith("rent_pick:"):
         idx = int(data.split(":")[1])
         cache = rental_cache.get(chat_id) or {}
         items = cache.get("items") or []
         if idx < 0 or idx >= len(items):
-            return await edit_ui(chat_id, msg_id, f"{pe('warn')} Listing expired.", back_kb(u, "menu_rentals:gifts"))
+            return await edit_ui(chat_id, msg_id, f"{pe('warn')} Listing expired.", back_kb(u, "menu_rentals:home"))
         item = items[idx]
         addr = item["address"]
         days = max(int(item.get("min_days") or 2), 2)
         q_res = await get_rental_quote_api(addr, days, kind="rent")
         if not q_res.get("ok"):
-            return await edit_ui(chat_id, msg_id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:gifts"))
+            return await edit_ui(chat_id, msg_id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
         quote = (q_res.get("data") or {}).get("quote") or {}
         cost = float(quote.get("total_usd") or 0.0)
         pending_orders[uid] = {"type": "rental", "address": addr, "name": quote.get("name") or item.get("name") or addr[:12], "days": days, "cost": cost, "chat_id": chat_id, "msg_id": msg_id, "processing": False}
@@ -1962,7 +1978,8 @@ async def cb_handler(client, cb: CallbackQuery):
         save_user_session_bg(uid)
         inc_stat_bg("cancel_count", 1)
         if order:
-            record_order_event_bg(order["type"], "cancelled", uid, order.get("recipient") or order.get("address", ""), float(order.get("cost", 0.0)))
+            log_target = order.get("recipient") or order.get("name") or order.get("address", "")
+            record_order_event_bg(order["type"], "cancelled", uid, log_target, float(order.get("cost", 0.0)))
             notify_owners(f"{pe('cancel')} <b>Order Cancelled</b> • {display_name(u)} (<code>{uid}</code>) • <code>${float(order.get('cost', 0.0)):.2f}</code>")
         return await edit_ui(chat_id, msg_id, t_u(u, "order_rejected"), back_kb(u))
 
@@ -1983,16 +2000,19 @@ async def cb_handler(client, cb: CallbackQuery):
             if order["type"] == "stars":
                 item_plain = f"{order['qty_or_months']} Stars"
                 target = order["recipient"]
+                log_target = target
                 res = await buy_stars_api(target, order["qty_or_months"], reference=f"uid-{uid}")
                 stat_ok, stat_fail = "stars_ok", "stars_fail"
             elif order["type"] == "premium":
                 item_plain = f"Premium {order['qty_or_months']} Months"
                 target = order["recipient"]
+                log_target = target
                 res = await buy_premium_api(target, order["qty_or_months"], reference=f"uid-{uid}")
                 stat_ok, stat_fail = "premium_ok", "premium_fail"
             else:
-                item_plain = f"Gift Rental {order['name']} ({order['days']}d)"
+                item_plain = f"Rental {order['name']} ({order['days']}d)"
                 target = order["address"]
+                log_target = order.get("name") or target
                 res = await create_rental_api(target, order["days"], max_price_usd=cost, reference=f"uid-{uid}")
                 stat_ok, stat_fail = "rentals_ok", "rentals_fail"
 
@@ -2008,16 +2028,16 @@ async def cb_handler(client, cb: CallbackQuery):
                     if order["type"] == "rental" and rid
                     else back_kb(u)
                 )
-                await edit_ui(chat_id, msg_id, t_u(u, "order_success", item=f"<code>{item_plain}</code>", recipient=target, cost=cost), kb)
-                record_order_event_bg(order["type"], "completed", uid, target, cost, extra_id=rid)
+                await edit_ui(chat_id, msg_id, t_u(u, "order_success", item=f"<code>{item_plain}</code>", recipient=log_target, cost=cost), kb)
+                record_order_event_bg(order["type"], "completed", uid, log_target, cost, extra_id=rid)
                 send_log(f"{pe('confirm')} <b>Delivered</b> • {display_name(u)} • {item_plain} • <code>${cost:.2f}</code>")
             else:
                 await add_balance_async(uid, cost)
                 inc_stat_bg(stat_fail, 1)
                 inc_stat_bg("refund_count", 1)
-                record_order_event_bg(order["type"], "refunded", uid, target, cost, error=str(res.get("error")))
+                record_order_event_bg(order["type"], "refunded", uid, log_target, cost, error=str(res.get("error")))
                 await edit_ui(chat_id, msg_id, t_u(u, "order_failed", err=html.escape(str(res.get("error", "Unknown error")))), back_kb(u))
-                notify_owners(format_owner_error("Order Failed & Refunded", display_name(u), uid, target, item_plain, cost, res))
+                notify_owners(format_owner_error("Order Failed & Refunded", display_name(u), uid, log_target, item_plain, cost, res))
         return
 
     if data == "menu_wallet":
