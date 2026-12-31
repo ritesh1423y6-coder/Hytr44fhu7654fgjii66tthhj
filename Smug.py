@@ -96,7 +96,10 @@ TON_API_KEY = os.getenv(
     "TON_API_KEY",
     "AFCKLHEJ3Z2LSRIAAAAGMDK2UXIQZ53UXQ45ARODC5BD2RZBOYM3E3R5HPHCY33X36IZMJI",
 )
-XROCKET_API_KEY = os.getenv("XROCKET_API_KEY", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto")
+XROCKET_API_KEY = os.getenv(
+    "XROCKET_API_KEY",
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto"
+).strip()
 DEPOSIT_FEE_PERCENT = 2.0
 TON_USD_RATE = 3.50
 GRAM_USD_RATE = 0.002
@@ -1310,6 +1313,16 @@ async def web_order_rental(request: web.Request):
             rid = rental_obj.get("id")
             log_name = rental_obj.get("name") or gift_name
             record_order_event_bg("rental", "completed", uid, log_name, cost, extra_id=rid)
+            kb = [[btn(f"Connect TON #{rid}", callback_data=f"rent_tc:{rid}", style="success", emoji_key="ton")]] if rid else None
+            asyncio.create_task(send_ui(
+                uid,
+                f"{pe('confirm')} <b>NFT Rental Confirmed!</b>\n\n"
+                f"• <b>Item:</b> <code>{html.escape(str(log_name))}</code>\n"
+                f"• <b>Duration:</b> <code>{days}d</code>\n"
+                f"• <b>Paid:</b> <code>${cost:.2f}</code>",
+                kb,
+            ))
+            send_log(f"{pe('confirm')} <b>Web App Rental</b> • {display_name(u)} • {html.escape(str(log_name))} ({days}d) • <code>${cost:.2f}</code>")
             return web.json_response({"ok": True, "rental": rental_obj, "balance": round(float(user_cache[uid]["balance"]), 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("rentals_fail", 1)
