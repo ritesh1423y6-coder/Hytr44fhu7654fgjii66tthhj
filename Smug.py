@@ -109,6 +109,7 @@ XROCKET_API_KEY = os.getenv(
 ).strip()
 XROCKET_BASE_URL = "https://pay.api.xrocket.exchange/api/v1"
 DEPOSIT_FEE_PERCENT = 5.0  # 5% fee on both Tonkeeper & xRocket
+MIN_DEPOSIT_USD = 0.50
 TON_USD_RATE = 3.50
 GRAM_USD_RATE = 0.002
 
@@ -820,18 +821,18 @@ TEXTS = {
         "order_success": "{confirm} <b>Order Delivered!</b>\n\n• <b>Item:</b> {item}\n• <b>Recipient:</b> <code>{recipient}</code>\n• <b>Paid:</b> <code>${cost:.2f}</code>",
         "order_failed": "{reject} <b>Failed:</b> <code>{err}</code>\nBalance refunded.",
         "order_rejected": "{cancel} Cancelled.",
-        "wallet_menu": "{wallet} <b>Your Wallet</b>\n\n• <b>Balance:</b> <code>${bal:.2f}</code>\n• <b>Deposit Fee:</b> <code>5%</code> (Tonkeeper &amp; xRocket)\n\nSelect a deposit method:",
+        "wallet_menu": "{wallet} <b>Your Wallet</b>\n\n• <b>Balance:</b> <code>${bal:.2f}</code>\n• <b>Min Deposit:</b> <code>$0.50</code> | <b>Fee:</b> <code>5%</code>\n\nSelect a deposit method:",
         "ton_deposit": (
             "{ton} <b>Tonkeeper Deposit (TON / GRAM)</b>\n\n"
             "<b>1. Deposit Address:</b>\n<code>{addr}</code>\n\n"
             "<b>2. Comment / Memo (Required):</b>\n<code>{memo}</code>\n\n"
             "{info} <b>Instructions:</b>\n"
             "• Tap <b>Open in Tonkeeper</b> below or copy the Address &amp; Memo.\n"
-            "• Send any amount of <b>TON</b> or <b>GRAM</b> with the exact Memo.\n"
+            "• Send any amount (min <code>$0.50</code>) of <b>TON</b> or <b>GRAM</b> with the exact Memo.\n"
             "• <b>Fee:</b> <code>5%</code> | <b>Auto-credit:</b> ~15–30 seconds.\n"
             "{warn} <i>Transfers without Memo cannot be auto-credited!</i>"
         ),
-        "xrocket_ask": "{rocket} <b>xRocket Deposit (USDT)</b>\n\n• <b>Fee:</b> <code>5%</code>\n\nEnter deposit amount in USD (e.g. <code>5</code>):",
+        "xrocket_ask": "{rocket} <b>xRocket Deposit (USDT)</b>\n\n• <b>Min Deposit:</b> <code>$0.50</code> | <b>Fee:</b> <code>5%</code>\n\nEnter deposit amount in USD (e.g. <code>5</code>):",
         "lang_menu": "{lang} <b>Select Language</b>",
         "lang_saved": "{confirm} Language updated to <b>English</b>.",
         "support_ask": "{support} <b>Support Ticket</b>\n\nWrite your message:",
@@ -874,18 +875,18 @@ TEXTS = {
         "order_success": "{confirm} <b>Выполнено!</b>\n\n• {item}\n• <code>{recipient}</code>",
         "order_failed": "{reject} <b>Ошибка:</b> <code>{err}</code>",
         "order_rejected": "{cancel} Отменено.",
-        "wallet_menu": "{wallet} <b>Кошелёк</b>\n\n• <b>Баланс:</b> <code>${bal:.2f}</code>\n• <b>Комиссия:</b> <code>5%</code> (Tonkeeper и xRocket)\n\nВыберите способ пополнения:",
+        "wallet_menu": "{wallet} <b>Кошелёк</b>\n\n• <b>Баланс:</b> <code>${bal:.2f}</code>\n• <b>Мин. депозит:</b> <code>$0.50</code> | <b>Комиссия:</b> <code>5%</code>\n\nВыберите способ пополнения:",
         "ton_deposit": (
             "{ton} <b>Пополнение Tonkeeper (TON / GRAM)</b>\n\n"
             "<b>1. Адрес для пополнения:</b>\n<code>{addr}</code>\n\n"
             "<b>2. Комментарий / Memo (Обязательно):</b>\n<code>{memo}</code>\n\n"
             "{info} <b>Инструкция:</b>\n"
             "• Нажмите <b>Открыть в Tonkeeper</b> или скопируйте Адрес и Memo.\n"
-            "• Отправьте <b>TON</b> или <b>GRAM</b> с точным Memo.\n"
+            "• Отправьте <b>TON</b> или <b>GRAM</b> (от <code>$0.50</code>) с точным Memo.\n"
             "• <b>Комиссия:</b> <code>5%</code> | <b>Зачисление:</b> ~15–30 сек.\n"
             "{warn} <i>Без Memo перевод не зачислится автоматически!</i>"
         ),
-        "xrocket_ask": "{rocket} <b>Пополнение xRocket (USDT)</b>\n\n• <b>Комиссия:</b> <code>5%</code>\n\nВведите сумму в USD:",
+        "xrocket_ask": "{rocket} <b>Пополнение xRocket (USDT)</b>\n\n• <b>Мин. депозит:</b> <code>$0.50</code> | <b>Комиссия:</b> <code>5%</code>\n\nВведите сумму в USD:",
         "lang_menu": "{lang} <b>Язык</b>",
         "lang_saved": "{confirm} Язык: <b>Русский</b>.",
         "support_ask": "{support} <b>Поддержка</b>",
@@ -947,9 +948,11 @@ def _get_or_create_user_sync(uid: int, name: str = "", username: str = "") -> di
     doc = users_col.find_one({"_id": uid})
     clean_u = (username or "").lstrip("@").strip().lower()
     if not doc:
+        raw = uuid.uuid4().hex[:16].upper()
         doc = {
             "_id": uid, "name": name or "User", "username": clean_u,
             "balance": 0.0, "lang": "en", "anonymous": False, "locked": False,
+            "login_key": f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}",
             "rain_activity_min": 10, "rain_blocked": [],
         }
         users_col.insert_one(doc)
@@ -1323,9 +1326,16 @@ async def web_me(request: web.Request):
     if not u:
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
     uid = int(u["_id"])
+    login_key = u.get("login_key")
+    if not login_key:
+        raw = uuid.uuid4().hex[:16].upper()
+        login_key = f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}"
+        await set_user_fields_async(uid, {"login_key": login_key})
     orders = await asyncio.to_thread(lambda: list(orders_log_col.find({"uid": uid}).sort("ts", -1).limit(20)))
     for o in orders:
         o["_id"] = str(o["_id"])
+    dep_cnt = await asyncio.to_thread(lambda: tx_col.count_documents({"uid": uid}) + xrocket_inv_col.count_documents({"uid": uid, "status": "paid"}))
+    ton_rate = await fetch_ton_usd_rate()
     return web.json_response({
         "ok": True,
         "user": {
@@ -1336,9 +1346,12 @@ async def web_me(request: web.Request):
             "lang": u.get("lang", "en"),
             "anonymous": bool(u.get("anonymous", False)),
             "locked": bool(u.get("locked", False)),
+            "login_key": login_key,
+            "deposits_count": dep_cnt,
             "deposit_address": TON_DEPOSIT_ADDRESS,
             "deposit_memo": f"DEP{uid}",
             "deposit_fee": DEPOSIT_FEE_PERCENT,
+            "ton_usd_rate": ton_rate,
         },
         "pricing": {"stars_per_50": PRICE_PER_50_STARS, "premium": PREMIUM_PRICES},
         "orders": orders,
@@ -1541,6 +1554,70 @@ async def web_settings(request: web.Request):
     return web.json_response({"ok": True})
 
 
+async def web_deposit_xrocket(request: web.Request):
+    u = await _web_auth(request)
+    if not u:
+        return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
+        return web.json_response({"ok": False, "error": "xRocket not configured"}, status=400)
+    body = await request.json()
+    try:
+        amt = round(float(body.get("amount", 0)), 2)
+    except Exception:
+        return web.json_response({"ok": False, "error": "Invalid amount"}, status=400)
+    if amt < MIN_DEPOSIT_USD or amt > 5000:
+        return web.json_response({"ok": False, "error": f"Amount must be between ${MIN_DEPOSIT_USD:.2f} and $5,000.00"}, status=400)
+    uid = int(u["_id"])
+    session = await get_http_session()
+    headers = {
+        "Authorization": f"Bearer {XROCKET_API_KEY}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    payload = {
+        "priceAmount": str(amt),
+        "priceCurrency": "USDT",
+        "payCurrencies": ["USDT"],
+        "description": f"Deposit for Smug Market ({uid})",
+    }
+    try:
+        async with session.post(f"{XROCKET_BASE_URL}/invoices", headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
+            res = await r.json()
+            inv_id = str(res.get("id") or res.get("data", {}).get("id") or "")
+            links = res.get("links") or {}
+            inv_link = links.get("telegramBotLink") or links.get("webLink") or res.get("link") or res.get("payUrl") or ""
+            if r.status in (200, 201) and inv_id and inv_link:
+                await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv_id, "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
+                return web.json_response({"ok": True, "invoice_id": inv_id, "pay_url": inv_link, "amount": amt})
+            return web.json_response({"ok": False, "error": str(res.get("message") or res)}, status=400)
+    except Exception as e:
+        return web.json_response({"ok": False, "error": str(e)}, status=500)
+
+
+async def web_use_login_key(request: web.Request):
+    u = await _web_auth(request)
+    if not u:
+        return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    body = await request.json()
+    key = str(body.get("login_key", "")).strip().upper()
+    uid = int(u["_id"])
+    if not key or len(key) < 12:
+        return web.json_response({"ok": False, "error": "Invalid login key"}, status=400)
+    old_doc = await asyncio.to_thread(users_col.find_one, {"login_key": key})
+    if not old_doc:
+        return web.json_response({"ok": False, "error": "Login key not found"}, status=404)
+    old_uid = int(old_doc["_id"])
+    if old_uid == uid:
+        return web.json_response({"ok": False, "error": "This is already your current key"}, status=400)
+    old_bal = float(old_doc.get("balance", 0.0))
+    new_old_key = f"{uuid.uuid4().hex[:4]}-{uuid.uuid4().hex[:4]}-{uuid.uuid4().hex[:4]}-{uuid.uuid4().hex[:4]}".upper()
+    await set_user_fields_async(old_uid, {"balance": 0.0, "login_key": new_old_key})
+    if old_bal > 0:
+        await add_balance_async(uid, old_bal)
+    await asyncio.to_thread(orders_log_col.update_many, {"uid": old_uid}, {"$set": {"uid": uid}})
+    return web.json_response({"ok": True, "transferred_usd": round(old_bal, 2), "balance": round(float(user_cache[uid]["balance"]), 2)})
+
+
 async def start_web_server():
     app = web.Application()
     app.router.add_get("/", web_index)
@@ -1556,6 +1633,8 @@ async def start_web_server():
     app.router.add_post("/api/rentals/{id}/extend", web_rental_extend)
     app.router.add_post("/api/rentals/{id}/tonconnect", web_rental_tonconnect)
     app.router.add_post("/api/settings", web_settings)
+    app.router.add_post("/api/deposit/xrocket", web_deposit_xrocket)
+    app.router.add_post("/api/account/transfer-key", web_use_login_key)
     runner = web.AppRunner(app)
     await runner.setup()
     port = int(os.getenv("PORT", 8080))
@@ -2488,7 +2567,8 @@ async def text_handler(client, message: Message):
             return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
         try:
             amt = round(float(txt.replace(",", ".")), 2)
-            assert amt >= 0.1
+            if amt < MIN_DEPOSIT_USD or amt > 5000:
+                return await send_ui(message.chat.id, f"{pe('warn')} Minimum deposit is <code>${MIN_DEPOSIT_USD:.2f}</code> (max <code>$5,000</code>).", back_kb(u, "menu_wallet"))
             net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
             session = await get_http_session()
             headers = {
@@ -2569,7 +2649,7 @@ async def main():
         pass
 
     me = await bot.get_me()
-    BOT_USERNAME = me.username or ""
+    BOT_USERNAME = me.username or BOT_USERNAME
     asyncio.create_task(log_worker())
     asyncio.create_task(provider_health_watcher())
     asyncio.create_task(ton_deposit_watcher())
