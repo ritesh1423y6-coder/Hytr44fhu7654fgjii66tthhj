@@ -89,18 +89,24 @@ PREMIUM_PRICES = {
     6: 16.72,
     12: 30.31,
 }
+RENTAL_MARKUP_PERCENT = 15.0  # +15% on Gifts, Usernames, Numbers
+
+
+def apply_rental_markup(val: float) -> float:
+    return round(float(val) * (1.0 + RENTAL_MARKUP_PERCENT / 100.0), 2)
+
 
 # --- WALLET / DEPOSIT CONFIG ---
-TON_DEPOSIT_ADDRESS = os.getenv("TON_DEPOSIT_ADDRESS", "UQBFImzqowKCbIRMpLjs4IQ1n73lRl9xENMB3OnczSS_YcSf")
+TON_DEPOSIT_ADDRESS = os.getenv("TON_DEPOSIT_ADDRESS", "UQBFImzqowKCbIRMpLjs4IQ1n73lRl9xENMB3OnczSS_YcSf").strip()
 TON_API_KEY = os.getenv(
     "TON_API_KEY",
     "AFCKLHEJ3Z2LSRIAAAAGMDK2UXIQZ53UXQ45ARODC5BD2RZBOYM3E3R5HPHCY33X36IZMJI",
-)
+).strip()
 XROCKET_API_KEY = os.getenv(
     "XROCKET_API_KEY",
-    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto"
+    "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto",
 ).strip()
-DEPOSIT_FEE_PERCENT = 2.0
+DEPOSIT_FEE_PERCENT = 5.0  # 5% fee on both Tonkeeper & xRocket
 TON_USD_RATE = 3.50
 GRAM_USD_RATE = 0.002
 
@@ -751,9 +757,18 @@ TEXTS = {
         "order_success": "{confirm} <b>Order Delivered!</b>\n\n• <b>Item:</b> {item}\n• <b>Recipient:</b> <code>{recipient}</code>\n• <b>Paid:</b> <code>${cost:.2f}</code>",
         "order_failed": "{reject} <b>Failed:</b> <code>{err}</code>\nBalance refunded.",
         "order_rejected": "{cancel} Cancelled.",
-        "wallet_menu": "{wallet} <b>Your Wallet</b>\n\n<b>Balance:</b> <code>${bal:.2f}</code>\n<b>Tonkeeper Fee:</b> <code>2%</code>",
-        "ton_deposit": "{ton} <b>Tonkeeper Deposit</b>\n\n<code>{addr}</code>\n<b>Memo:</b> <code>{memo}</code>",
-        "xrocket_ask": "{rocket} <b>xRocket Deposit</b>\n\nEnter amount in USD:",
+        "wallet_menu": "{wallet} <b>Your Wallet</b>\n\n• <b>Balance:</b> <code>${bal:.2f}</code>\n• <b>Deposit Fee:</b> <code>5%</code> (Tonkeeper &amp; xRocket)\n\nSelect a deposit method:",
+        "ton_deposit": (
+            "{ton} <b>Tonkeeper Deposit (TON / GRAM)</b>\n\n"
+            "<b>1. Deposit Address:</b>\n<code>{addr}</code>\n\n"
+            "<b>2. Comment / Memo (Required):</b>\n<code>{memo}</code>\n\n"
+            "{info} <b>Instructions:</b>\n"
+            "• Tap <b>Open in Tonkeeper</b> below or copy the Address &amp; Memo.\n"
+            "• Send any amount of <b>TON</b> or <b>GRAM</b> with the exact Memo.\n"
+            "• <b>Fee:</b> <code>5%</code> | <b>Auto-credit:</b> ~15–30 seconds.\n"
+            "{warn} <i>Transfers without Memo cannot be auto-credited!</i>"
+        ),
+        "xrocket_ask": "{rocket} <b>xRocket Deposit (USDT)</b>\n\n• <b>Fee:</b> <code>5%</code>\n\nEnter deposit amount in USD (e.g. <code>5</code>):",
         "lang_menu": "{lang} <b>Select Language</b>",
         "lang_saved": "{confirm} Language updated to <b>English</b>.",
         "support_ask": "{support} <b>Support Ticket</b>\n\nWrite your message:",
@@ -796,9 +811,18 @@ TEXTS = {
         "order_success": "{confirm} <b>Выполнено!</b>\n\n• {item}\n• <code>{recipient}</code>",
         "order_failed": "{reject} <b>Ошибка:</b> <code>{err}</code>",
         "order_rejected": "{cancel} Отменено.",
-        "wallet_menu": "{wallet} <b>Кошелёк</b>\n\nБаланс: <code>${bal:.2f}</code>\nКомиссия: <code>2%</code>",
-        "ton_deposit": "{ton} <b>Tonkeeper</b>\n\n<code>{addr}</code>\n<b>Memo:</b> <code>{memo}</code>",
-        "xrocket_ask": "{rocket} <b>xRocket</b>\n\nСумма в USD:",
+        "wallet_menu": "{wallet} <b>Кошелёк</b>\n\n• <b>Баланс:</b> <code>${bal:.2f}</code>\n• <b>Комиссия:</b> <code>5%</code> (Tonkeeper и xRocket)\n\nВыберите способ пополнения:",
+        "ton_deposit": (
+            "{ton} <b>Пополнение Tonkeeper (TON / GRAM)</b>\n\n"
+            "<b>1. Адрес для пополнения:</b>\n<code>{addr}</code>\n\n"
+            "<b>2. Комментарий / Memo (Обязательно):</b>\n<code>{memo}</code>\n\n"
+            "{info} <b>Инструкция:</b>\n"
+            "• Нажмите <b>Открыть в Tonkeeper</b> или скопируйте Адрес и Memo.\n"
+            "• Отправьте <b>TON</b> или <b>GRAM</b> с точным Memo.\n"
+            "• <b>Комиссия:</b> <code>5%</code> | <b>Зачисление:</b> ~15–30 сек.\n"
+            "{warn} <i>Без Memo перевод не зачислится автоматически!</i>"
+        ),
+        "xrocket_ask": "{rocket} <b>Пополнение xRocket (USDT)</b>\n\n• <b>Комиссия:</b> <code>5%</code>\n\nВведите сумму в USD:",
         "lang_menu": "{lang} <b>Язык</b>",
         "lang_saved": "{confirm} Язык: <b>Русский</b>.",
         "support_ask": "{support} <b>Поддержка</b>",
@@ -1089,8 +1113,14 @@ async def ton_deposit_watcher():
                                 inc_stat_bg("total_deposits_usd", net_usd)
                                 inc_stat_bg("deposit_count", 1)
                                 u_doc = await get_user_async(credited_uid)
-                                await send_ui(credited_uid, f"{pe('confirm')} <b>Deposit Credited!</b>\n• <b>Received:</b> <code>{asset_label}</code>\n• <b>Credited:</b> <code>${net_usd:.2f}</code>")
-                                send_log(f"{pe('deposit')} <b>Deposit</b> • {display_name(u_doc)} • <code>${net_usd:.2f}</code>")
+                                await send_ui(
+                                    credited_uid,
+                                    f"{pe('confirm')} <b>Tonkeeper Deposit Credited!</b>\n"
+                                    f"• <b>Received:</b> <code>{asset_label}</code>\n"
+                                    f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> Deducted\n"
+                                    f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
+                                )
+                                send_log(f"{pe('deposit')} <b>Tonkeeper Deposit</b> • {display_name(u_doc)} • <code>${net_usd:.2f}</code>")
                                 p_ord = pending_orders.get(credited_uid)
                                 if p_ord:
                                     await render_order_summary(credited_uid, p_ord.get("chat_id", credited_uid), p_ord.get("msg_id"))
@@ -1115,10 +1145,19 @@ async def xrocket_deposit_watcher():
                                 if st == "paid":
                                     await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": "paid"}})
                                     uid, amt = int(inv["uid"]), float(inv["amount"])
-                                    await add_balance_async(uid, amt)
-                                    inc_stat_bg("total_deposits_usd", amt)
+                                    net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 4)
+                                    await add_balance_async(uid, net_usd)
+                                    inc_stat_bg("total_deposits_usd", net_usd)
                                     inc_stat_bg("deposit_count", 1)
-                                    await send_ui(uid, f"{pe('confirm')} <b>xRocket Deposit Credited!</b> <code>${amt:.2f}</code>")
+                                    u_doc = await get_user_async(uid)
+                                    await send_ui(
+                                        uid,
+                                        f"{pe('confirm')} <b>xRocket Deposit Credited!</b>\n"
+                                        f"• <b>Paid:</b> <code>${amt:.2f}</code>\n"
+                                        f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> Deducted\n"
+                                        f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
+                                    )
+                                    send_log(f"{pe('deposit')} <b>xRocket Deposit</b> • {display_name(u_doc)} • <code>${net_usd:.2f}</code>")
                                 elif st in ("expired", "cancelled"):
                                     await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": st}})
         except Exception as e:
@@ -1224,6 +1263,10 @@ async def web_listings(request: web.Request):
     if res.get("ok"):
         for it in (res.get("data") or {}).get("items") or []:
             it["nft_link"] = build_nft_link(it)
+            if it.get("price_per_day_usd") is not None:
+                it["price_per_day_usd"] = apply_rental_markup(it["price_per_day_usd"])
+            if it.get("price_per_day_ton") is not None:
+                it["price_per_day_ton"] = apply_rental_markup(it["price_per_day_ton"])
     return web.json_response(res)
 
 
@@ -1300,13 +1343,14 @@ async def web_order_rental(request: web.Request):
     if not q_res.get("ok"):
         return web.json_response({"ok": False, "error": q_res.get("error", "Quote failed")}, status=400)
     quote = (q_res.get("data") or {}).get("quote") or {}
-    cost = float(quote.get("total_usd") or 0.0)
+    provider_cost = float(quote.get("total_usd") or 0.0)
+    cost = apply_rental_markup(provider_cost)
     gift_name = quote.get("name") or "Gift Rental"
     uid = int(u["_id"])
     async with get_user_lock(uid):
         if not await deduct_balance_async(uid, cost):
             return web.json_response({"ok": False, "error": "Insufficient balance"}, status=402)
-        res = await create_rental_api(addr, days, max_price_usd=cost, reference=f"web-{uid}")
+        res = await create_rental_api(addr, days, max_price_usd=provider_cost, reference=f"web-{uid}")
         if res.get("ok"):
             inc_stat_bg("rentals_ok", 1)
             rental_obj = res.get("rental") or {}
@@ -1743,9 +1787,14 @@ async def _show_rental_listings(
         addr = it.get("address", "")
         name = str(it.get("name") or addr[:12])
         min_d = it.get("min_days", 1)
+        price_str = ""
+        if it.get("price_per_day_usd") is not None:
+            price_str = f" — <code>${apply_rental_markup(it['price_per_day_usd']):.2f}/d</code>"
+        elif it.get("price_per_day_ton") is not None:
+            price_str = f" — <code>{apply_rental_markup(it['price_per_day_ton']):.2f} TON/d</code>"
         nft_url = build_nft_link(it)
         link_html = f' <a href="{html.escape(nft_url)}">NFT</a>' if nft_url else ""
-        lines.append(f"• <b>{html.escape(name)}</b> (min {min_d}d){link_html}")
+        lines.append(f"• <b>{html.escape(name)}</b>{price_str} (min {min_d}d){link_html}")
 
     kb = []
     for idx, it in enumerate(items):
@@ -1943,8 +1992,19 @@ async def cb_handler(client, cb: CallbackQuery):
         if not q_res.get("ok"):
             return await edit_ui(chat_id, msg_id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
         quote = (q_res.get("data") or {}).get("quote") or {}
-        cost = float(quote.get("total_usd") or 0.0)
-        pending_orders[uid] = {"type": "rental", "address": addr, "name": quote.get("name") or item.get("name") or addr[:12], "days": days, "cost": cost, "chat_id": chat_id, "msg_id": msg_id, "processing": False}
+        provider_cost = float(quote.get("total_usd") or 0.0)
+        cost = apply_rental_markup(provider_cost)
+        pending_orders[uid] = {
+            "type": "rental",
+            "address": addr,
+            "name": quote.get("name") or item.get("name") or addr[:12],
+            "days": days,
+            "cost": cost,
+            "provider_cost": provider_cost,
+            "chat_id": chat_id,
+            "msg_id": msg_id,
+            "processing": False,
+        }
         save_user_session_bg(uid)
         return await render_order_summary(uid, chat_id, msg_id)
 
@@ -2026,7 +2086,8 @@ async def cb_handler(client, cb: CallbackQuery):
                 item_plain = f"Rental {order['name']} ({order['days']}d)"
                 target = order["address"]
                 log_target = order.get("name") or target
-                res = await create_rental_api(target, order["days"], max_price_usd=cost, reference=f"uid-{uid}")
+                provider_cost = float(order.get("provider_cost") or cost)
+                res = await create_rental_api(target, order["days"], max_price_usd=provider_cost, reference=f"uid-{uid}")
                 stat_ok, stat_fail = "rentals_ok", "rentals_fail"
 
             pending_orders.pop(uid, None)
@@ -2056,7 +2117,13 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "menu_wallet":
         return await edit_ui(chat_id, msg_id, t_u(u, "wallet_menu", bal=float(u.get("balance", 0.0))), [[btn(t_u(u, "btn_tonkeeper"), callback_data="dep_ton", style="primary", emoji_key="ton"), btn(t_u(u, "btn_xrocket"), callback_data="dep_xrocket", style="primary", emoji_key="rocket")], [btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")]])
     if data == "dep_ton":
-        return await edit_ui(chat_id, msg_id, t_u(u, "ton_deposit", addr=TON_DEPOSIT_ADDRESS, memo=f"DEP{uid}"), back_kb(u, "menu_wallet"))
+        memo = f"DEP{uid}"
+        tk_url = f"https://app.tonkeeper.com/transfer/{urllib.parse.quote(TON_DEPOSIT_ADDRESS)}?text={urllib.parse.quote(memo)}"
+        kb = [
+            [btn("Open in Tonkeeper", url=tk_url, style="success", emoji_key="ton")],
+            [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")],
+        ]
+        return await edit_ui(chat_id, msg_id, t_u(u, "ton_deposit", addr=TON_DEPOSIT_ADDRESS, memo=memo), kb)
     if data == "dep_xrocket":
         user_states[uid] = {"step": "XROCKET_AMT"}
         save_user_session_bg(uid)
@@ -2185,13 +2252,23 @@ async def text_handler(client, message: Message):
         try:
             amt = round(float(txt), 2)
             assert amt > 0
+            net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
             session = await get_http_session()
             async with session.post("https://pay.xrocket.tg/tg-invoices", headers={"Rocket-Pay-Key": XROCKET_API_KEY}, json={"amount": amt, "currency": "USDT", "description": f"Deposit {uid}", "payload": str(uid)}, timeout=aiohttp.ClientTimeout(total=15)) as r:
                 res = await r.json()
                 inv = res.get("data", {})
                 if inv.get("link") and inv.get("id"):
                     await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv["id"], "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
-                    return await send_ui(message.chat.id, f"{pe('rocket')} <b>xRocket Invoice (${amt:.2f})</b>", [[btn("Pay via xRocket", url=inv["link"], style="success", emoji_key="rocket")], [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]])
+                    return await send_ui(
+                        message.chat.id,
+                        f"{pe('rocket')} <b>xRocket Deposit Invoice</b>\n\n"
+                        f"• <b>Pay Amount:</b> <code>${amt:.2f} USDT</code>\n"
+                        f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> <code>${amt - net_usd:.2f}</code>\n"
+                        f"• <b>You Receive:</b> <code>${net_usd:.2f}</code>\n\n"
+                        f"Tap <b>Pay</b> below to complete your deposit:",
+                        [[btn(f"Pay ${amt:.2f} via xRocket", url=inv["link"], style="success", emoji_key="rocket")],
+                         [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]],
+                    )
                 return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(res))}</code>", back_kb(u, "menu_wallet"))
         except Exception as e:
             return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(e))}</code>", back_kb(u, "menu_wallet"))
