@@ -48,16 +48,17 @@ pyrogram.utils.MIN_CHAT_ID = -999999999999
 # ==========================================
 API_ID = 32598458
 API_HASH = "80a50d56d73c6e2a6d3174c7d9edadc3"
-BOT_TOKEN = "9182438411:AAF-VpgkF36z9IdbNpH-sqAFI80dOd5yBPk"
+BOT_TOKEN = os.getenv("BOT_TOKEN", "9182438411:AAF-VpgkF36z9IdbNpH-sqAFI80dOd5yBPk").strip()
+HELPER_BOT_TOKEN = os.getenv("HELPER_BOT_TOKEN", "9187714371:AAE5i8Yo57SFi24txbbJr-qLq9qYZXrbvaU").strip()
 OWNER_IDS = [8798465416, 8686340235]
-LOG_CHANNEL_ID = -1005905159782
+LOG_CHANNEL_ID = -1005741862388
+BOT_USERNAME = "Tehxieod8ejixiebot"
 
 MONGO_URI = os.getenv(
     "MONGO_URI",
     "mongodb+srv://Cricket_231:Rohit1616%40@zolmdho.mongodb.net/?appName=Cluster0"
 )
 
-# Railway public URL auto-detect for Telegram Mini App
 _RAILWAY_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
 WEBAPP_URL = os.getenv(
     "WEBAPP_URL",
@@ -89,7 +90,7 @@ PREMIUM_PRICES = {
     6: 16.72,
     12: 30.31,
 }
-RENTAL_MARKUP_PERCENT = 15.0  # +15% on Gifts, Usernames, Numbers
+RENTAL_MARKUP_PERCENT = 20.0  # +20% direct on Gifts, Usernames, Numbers
 
 
 def apply_rental_markup(val: float) -> float:
@@ -106,6 +107,7 @@ XROCKET_API_KEY = os.getenv(
     "XROCKET_API_KEY",
     "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJhcHBJZCI6IjMxNTIwMCIsImp0aSI6ImFwcDozMTUyMDA6OGNjYWIwN2QtMmI2Yi00MjYwLWJjZDQtZGE3MzJlOTU2NzJhIiwiaWF0IjoxNzk4NzE3Nzg0fQ.vk7WY0BnqvFSQX9CCB1WYRsrqFQEvElaRQN56dhyvto",
 ).strip()
+XROCKET_BASE_URL = "https://pay.api.xrocket.exchange/api/v1"
 DEPOSIT_FEE_PERCENT = 5.0  # 5% fee on both Tonkeeper & xRocket
 TON_USD_RATE = 3.50
 GRAM_USD_RATE = 0.002
@@ -195,6 +197,7 @@ _api_cache: dict[str, tuple[float, dict]] = {}
 _inflight_reqs: dict[str, asyncio.Task] = {}
 _user_locks: dict[int, asyncio.Lock] = {}
 _bad_log_chats: set[int] = set()
+log_queue: asyncio.Queue = asyncio.Queue(maxsize=500)
 
 
 def get_user_lock(uid: int) -> asyncio.Lock:
@@ -213,9 +216,10 @@ async def get_http_session() -> aiohttp.ClientSession:
     return http_session
 
 
-async def bot_api(method: str, payload: dict) -> dict:
+async def bot_api(method: str, payload: dict, token: str = None) -> dict:
     session = await get_http_session()
-    url = f"https://api.telegram.org/bot{BOT_TOKEN}/{method}"
+    use_token = (token or BOT_TOKEN).strip()
+    url = f"https://api.telegram.org/bot{use_token}/{method}"
     try:
         async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as resp:
             data = await resp.json()
@@ -232,7 +236,7 @@ async def bot_api(method: str, payload: dict) -> dict:
         return {"ok": False, "description": str(e)}
 
 
-async def send_ui(chat_id: int, text: str, keyboard: list = None, reply_to_message_id: int = None) -> dict:
+async def send_ui(chat_id: int, text: str, keyboard: list = None, reply_to_message_id: int = None, token: str = None) -> dict:
     payload = {
         "chat_id": chat_id,
         "text": text,
@@ -243,7 +247,16 @@ async def send_ui(chat_id: int, text: str, keyboard: list = None, reply_to_messa
         payload["reply_markup"] = {"inline_keyboard": keyboard}
     if reply_to_message_id:
         payload["reply_to_message_id"] = reply_to_message_id
-    return await bot_api("sendMessage", payload)
+    return await bot_api("sendMessage", payload, token=token)
+
+
+async def send_photo_ui(chat_id: int, photo_id: str, caption: str = None, keyboard: list = None) -> dict:
+    payload = {"chat_id": chat_id, "photo": photo_id, "parse_mode": "HTML"}
+    if caption:
+        payload["caption"] = caption
+    if keyboard:
+        payload["reply_markup"] = {"inline_keyboard": keyboard}
+    return await bot_api("sendPhoto", payload)
 
 
 async def edit_ui(chat_id: int, message_id: int, text: str, keyboard: list = None) -> dict:
@@ -287,6 +300,49 @@ def answer_cb_fast(cb_id: str, text: str = None, show_alert: bool = False):
 
 
 # ==========================================
+#       HELPER BOT LOG WORKER (LIGHTWEIGHT)
+# ==========================================
+def send_log(text: str, keyboard: list = None):
+    if not LOG_CHANNEL_ID or LOG_CHANNEL_ID in _bad_log_chats:
+        return
+    try:
+        log_queue.put_nowait((text, keyboard))
+    except asyncio.QueueFull:
+        pass
+
+
+def send_rental_log(u_doc: dict, item_name: str, days: int, nft_link: str = None):
+    buyer = display_name(u_doc)
+    safe_item = html.escape(str(item_name or "Gift"))
+    item_html = f'<a href="{html.escape(nft_link)}">{safe_item}</a>' if nft_link else f"<b>{safe_item}</b>"
+    text = f"📈 <b>New rental made by</b>\n{buyer} rented {item_html} for {days} days"
+    rent_url = f"https://t.me/{BOT_USERNAME}?start=rent" if BOT_USERNAME else WEBAPP_URL
+    kb = [[btn("Rent Now", url=rent_url)]]
+    send_log(text, kb)
+
+
+def send_order_log(u_doc: dict, item_desc: str, cost: float):
+    buyer = display_name(u_doc)
+    text = f"{pe('star')} <b>New order</b>\n{buyer} bought {item_desc} · paid ${cost:.2f} from balance"
+    send_log(text)
+
+
+async def log_worker():
+    log_token = HELPER_BOT_TOKEN or BOT_TOKEN
+    while True:
+        text, kb = await log_queue.get()
+        try:
+            res = await send_ui(LOG_CHANNEL_ID, text, kb, token=log_token)
+            if not res.get("ok") and HELPER_BOT_TOKEN:
+                await send_ui(LOG_CHANNEL_ID, text, kb, token=BOT_TOKEN)
+            await asyncio.sleep(0.35)
+        except Exception as e:
+            print(f"[LOG_WORKER] {e}")
+        finally:
+            log_queue.task_done()
+
+
+# ==========================================
 #              MONGODB + FAST CACHE
 # ==========================================
 mongo_client = MongoClient(
@@ -313,6 +369,7 @@ rental_cache = {}
 media_cache: dict[str, str] = {}
 activity_throttle = {}
 inline_processing: set[str] = set()
+bc_drafts: dict[int, dict] = {}
 
 bot = Client(
     "stars_store_bot",
@@ -662,6 +719,10 @@ def build_nft_link(item: dict) -> str | None:
     return None
 
 
+def build_nft_link_from_name(name: str) -> str | None:
+    return build_nft_link({"category": "gifts", "name": name})
+
+
 async def get_rental_quote_api(address: str, days: int, kind: str = "rent") -> dict:
     return await reviveal_request("GET", "/quote", params={"address": address, "days": int(days), "kind": kind})
 
@@ -737,7 +798,9 @@ async def probe_provider_health() -> dict:
 # ==========================================
 TEXTS = {
     "en": {
-        "welcome": "{star} <b>Welcome to Stars, Premium &amp; Gift Rentals!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
+        "welcome": "{star} <b>Welcome to Smug Market!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
+        "locked_msg": "{block} <b>You have been locked.</b>\nContact support.",
+        "locked_plain": "You have been locked. Contact support.",
         "btn_stars": "Stars", "btn_premium": "Premium", "btn_rentals": "Gift Rentals",
         "btn_my_rentals": "My Rentals", "btn_wallet": "Wallet", "btn_lang": "Language",
         "btn_support": "Support", "btn_donate": "Donate", "btn_settings": "Settings",
@@ -783,15 +846,15 @@ TEXTS = {
         "rain_block_ask": "{block} <b>Block User from Rain</b>\n\nSend @username:",
         "rain_blocked": "{confirm} <code>{u}</code> blocked.",
         "rain_low": "{warn} <b>Insufficient balance for rain!</b> Need <code>${need:.2f}</code>",
-        "tonconnect_ask": "{ton} <b>Connect Rental #{rid} to Fragment</b>\n\nOpen Fragment, choose <b>Connect TON</b>, copy the <code>tc://?v=2&amp;id=...</code> link, and paste it here. Confirmation is shown only after the API request succeeds.",
+        "tonconnect_ask": "{ton} <b>Connect Rental #{rid} to Fragment</b>\n\nOpen Fragment, choose <b>Connect TON</b>, copy the <code>tc://?v=2&amp;id=...</code> link, and paste it here.",
         "tonconnect_invalid": "{warn} Invalid link. Send a TonConnect URL starting with <code>tc://</code>.",
         "tonconnect_ok": "{confirm} <b>Request Accepted — Rental #{rid} Connected!</b>\n• <b>Connected:</b> <code>{connected}</code>\n• <b>Detail:</b> <code>{detail}</code>",
         "tonconnect_fail": "{reject} <b>Request Failed — Not Confirmed</b>\n• <b>Error:</b> <code>{err}</code>",
-        "session_expired": "Session expired.",
-        "already_processing": "Already processing...",
     },
     "ru": {
-        "welcome": "{star} <b>Stars, Premium и Аренда подарков</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
+        "welcome": "{star} <b>Добро пожаловать в Smug Market!</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
+        "locked_msg": "{block} <b>Ваш аккаунт заблокирован.</b>\nОбратитесь в поддержку.",
+        "locked_plain": "Ваш аккаунт заблокирован. Обратитесь в поддержку.",
         "btn_stars": "Звёзды", "btn_premium": "Премиум", "btn_rentals": "Аренда подарков",
         "btn_my_rentals": "Мои аренды", "btn_wallet": "Кошелёк", "btn_lang": "Язык",
         "btn_support": "Поддержка", "btn_donate": "Донат", "btn_settings": "Настройки",
@@ -837,12 +900,10 @@ TEXTS = {
         "rain_block_ask": "{block} <b>Введите @username</b>:",
         "rain_blocked": "{confirm} <code>{u}</code> заблокирован.",
         "rain_low": "{warn} <b>Недостаточно средств!</b>",
-        "tonconnect_ask": "{ton} <b>Подключение аренды #{rid} к Fragment</b>\n\nОткройте Fragment, выберите <b>Connect TON</b>, скопируйте ссылку <code>tc://?v=2&amp;id=...</code> и отправьте её сюда. Подтверждение появится только после успешного ответа API.",
+        "tonconnect_ask": "{ton} <b>Подключение аренды #{rid} к Fragment</b>\n\nОткройте Fragment, выберите <b>Connect TON</b>, скопируйте ссылку <code>tc://?v=2&amp;id=...</code> и отправьте её сюда.",
         "tonconnect_invalid": "{warn} Некорректная ссылка. Отправьте URL, начинающийся с <code>tc://</code>.",
         "tonconnect_ok": "{confirm} <b>Запрос принят — аренда #{rid} подключена!</b>\n• <b>Connected:</b> <code>{connected}</code>\n• <b>Detail:</b> <code>{detail}</code>",
         "tonconnect_fail": "{reject} <b>Запрос не выполнен — не подтверждено</b>\n• <b>Error:</b> <code>{err}</code>",
-        "session_expired": "Сессия истекла.",
-        "already_processing": "Уже обрабатывается...",
     },
 }
 
@@ -888,7 +949,7 @@ def _get_or_create_user_sync(uid: int, name: str = "", username: str = "") -> di
     if not doc:
         doc = {
             "_id": uid, "name": name or "User", "username": clean_u,
-            "balance": 0.0, "lang": "en", "anonymous": False,
+            "balance": 0.0, "lang": "en", "anonymous": False, "locked": False,
             "rain_activity_min": 10, "rain_blocked": [],
         }
         users_col.insert_one(doc)
@@ -902,6 +963,16 @@ async def get_user_async(uid: int, name: str = "", username: str = "") -> dict:
     doc = await asyncio.to_thread(_get_or_create_user_sync, uid, name, username)
     user_cache[uid] = doc
     return doc
+
+
+async def find_user_doc(arg: str) -> dict | None:
+    arg = (arg or "").strip()
+    if not arg:
+        return None
+    if arg.isdigit():
+        return await asyncio.to_thread(users_col.find_one, {"_id": int(arg)})
+    uname = arg.lstrip("@").lower()
+    return await asyncio.to_thread(users_col.find_one, {"username": {"$regex": f"^{re.escape(uname)}$", "$options": "i"}})
 
 
 async def set_user_fields_async(uid: int, updates: dict):
@@ -947,11 +1018,6 @@ def t_u(u_doc: dict, key: str, **kwargs) -> str:
     return raw.format(**fmt_args)
 
 
-def send_log(text: str):
-    if LOG_CHANNEL_ID and LOG_CHANNEL_ID not in _bad_log_chats:
-        asyncio.create_task(send_ui(LOG_CHANNEL_ID, text))
-
-
 def notify_owners(text: str, keyboard: list = None):
     for oid in OWNER_IDS:
         if oid not in _bad_log_chats:
@@ -982,6 +1048,23 @@ def back_kb(u_doc: dict, target: str = "back_main") -> list:
 
 def cancel_tc_kb(u_doc: dict) -> list:
     return [[btn(t_u(u_doc, "btn_cancel"), callback_data="tc_cancel", style="danger", emoji_key="cancel")]]
+
+
+def bc_panel_kb() -> list:
+    return [
+        [btn("Add Message", callback_data="bc:add_text", style="primary", emoji_key="deposit"),
+         btn("Add Image", callback_data="bc:add_image", emoji_key="deposit")],
+        [btn("Add Buttons", callback_data="bc:add_btns", emoji_key="deposit"),
+         btn("Preview", callback_data="bc:preview", style="primary", emoji_key="info")],
+        [btn("Start Broadcast", callback_data="bc:start", style="success", emoji_key="rocket")],
+        [btn("Cancel", callback_data="bc:cancel", style="danger", emoji_key="reject")],
+    ]
+
+
+def build_bc_kb(buttons: list) -> list | None:
+    if not buttons:
+        return None
+    return [[btn(b["text"], url=b["url"])] for b in buttons]
 
 
 def order_kb(u_doc: dict, sufficient: bool) -> list:
@@ -1053,7 +1136,7 @@ async def render_order_summary(uid: int, chat_id: int, edit_msg_id: int = None):
 
 
 # ==========================================
-#   AUTO-DEPOSIT WATCHERS (TON/GRAM + XROCKET)
+#   AUTO-DEPOSIT WATCHERS (TON/GRAM + XROCKET v1)
 # ==========================================
 async def fetch_ton_usd_rate() -> float:
     now = time.monotonic()
@@ -1120,7 +1203,7 @@ async def ton_deposit_watcher():
                                     f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> Deducted\n"
                                     f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
                                 )
-                                send_log(f"{pe('deposit')} <b>Tonkeeper Deposit</b> • {display_name(u_doc)} • <code>${net_usd:.2f}</code>")
+                                send_log(f"{pe('deposit')} <b>Tonkeeper Deposit</b>\n{display_name(u_doc)} deposited <code>${net_usd:.2f}</code> ({asset_label})")
                                 p_ord = pending_orders.get(credited_uid)
                                 if p_ord:
                                     await render_order_summary(credited_uid, p_ord.get("chat_id", credited_uid), p_ord.get("msg_id"))
@@ -1136,33 +1219,45 @@ async def xrocket_deposit_watcher():
                 pending = await asyncio.to_thread(lambda: list(xrocket_inv_col.find({"status": "active"})))
                 if pending:
                     session = await get_http_session()
+                    headers = {"Authorization": f"Bearer {XROCKET_API_KEY}", "Accept": "application/json"}
                     for inv in pending:
-                        inv_id = inv["_id"]
-                        async with session.get(f"https://pay.xrocket.tg/tg-invoices/{inv_id}", headers={"Rocket-Pay-Key": XROCKET_API_KEY}, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                        inv_id = str(inv["_id"])
+                        is_paid = False
+                        async with session.get(f"{XROCKET_BASE_URL}/invoice", headers=headers, params={"invoiceId": inv_id}, timeout=aiohttp.ClientTimeout(total=10)) as resp:
                             if resp.status == 200:
                                 d = await resp.json()
-                                st = d.get("data", {}).get("status")
-                                if st == "paid":
-                                    await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": "paid"}})
-                                    uid, amt = int(inv["uid"]), float(inv["amount"])
-                                    net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 4)
-                                    await add_balance_async(uid, net_usd)
-                                    inc_stat_bg("total_deposits_usd", net_usd)
-                                    inc_stat_bg("deposit_count", 1)
-                                    u_doc = await get_user_async(uid)
-                                    await send_ui(
-                                        uid,
-                                        f"{pe('confirm')} <b>xRocket Deposit Credited!</b>\n"
-                                        f"• <b>Paid:</b> <code>${amt:.2f}</code>\n"
-                                        f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> Deducted\n"
-                                        f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
-                                    )
-                                    send_log(f"{pe('deposit')} <b>xRocket Deposit</b> • {display_name(u_doc)} • <code>${net_usd:.2f}</code>")
+                                st = str(d.get("status", "")).lower()
+                                if st in ("paid", "completed", "success", "succeeded"):
+                                    is_paid = True
                                 elif st in ("expired", "cancelled"):
                                     await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": st}})
+                                    continue
+                        if not is_paid:
+                            async with session.get(f"{XROCKET_BASE_URL}/invoice/payments", headers=headers, params={"invoiceId": inv_id}, timeout=aiohttp.ClientTimeout(total=10)) as p_resp:
+                                if p_resp.status == 200:
+                                    pd = await p_resp.json()
+                                    items = pd.get("data") or pd.get("items") or pd.get("payments") or []
+                                    if isinstance(items, list) and any(isinstance(p, dict) and str(p.get("status", "")).lower() in ("paid", "completed", "success", "succeeded") for p in items):
+                                        is_paid = True
+                        if is_paid:
+                            await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": "paid"}})
+                            uid, amt = int(inv["uid"]), float(inv["amount"])
+                            net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 4)
+                            await add_balance_async(uid, net_usd)
+                            inc_stat_bg("total_deposits_usd", net_usd)
+                            inc_stat_bg("deposit_count", 1)
+                            u_doc = await get_user_async(uid)
+                            await send_ui(
+                                uid,
+                                f"{pe('confirm')} <b>xRocket Deposit Credited!</b>\n"
+                                f"• <b>Paid:</b> <code>${amt:.2f}</code>\n"
+                                f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> Deducted\n"
+                                f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
+                            )
+                            send_log(f"{pe('deposit')} <b>xRocket Deposit</b>\n{display_name(u_doc)} deposited <code>${net_usd:.2f}</code>")
         except Exception as e:
             print(f"xRocket Watcher Error: {e}")
-        await asyncio.sleep(10)
+        await asyncio.sleep(5)
 
 
 async def provider_health_watcher():
@@ -1220,7 +1315,7 @@ async def web_index(request: web.Request):
     index_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html")
     if os.path.exists(index_path):
         return web.FileResponse(index_path)
-    return web.Response(text="Stars, Premium & Gift Rentals Bot Running.", content_type="text/plain")
+    return web.Response(text="Smug Market Running.", content_type="text/plain")
 
 
 async def web_me(request: web.Request):
@@ -1240,6 +1335,7 @@ async def web_me(request: web.Request):
             "balance": round(float(u.get("balance", 0.0)), 2),
             "lang": u.get("lang", "en"),
             "anonymous": bool(u.get("anonymous", False)),
+            "locked": bool(u.get("locked", False)),
             "deposit_address": TON_DEPOSIT_ADDRESS,
             "deposit_memo": f"DEP{uid}",
             "deposit_fee": DEPOSIT_FEE_PERCENT,
@@ -1261,13 +1357,34 @@ async def web_listings(request: web.Request):
     limit = min(int(request.query.get("limit", "12")), 24)
     res = await list_rentals_api(category=cat, collection=col, limit=limit, cursor=cursor)
     if res.get("ok"):
+        ton_rate = await fetch_ton_usd_rate()
         for it in (res.get("data") or {}).get("items") or []:
             it["nft_link"] = build_nft_link(it)
-            if it.get("price_per_day_usd") is not None:
-                it["price_per_day_usd"] = apply_rental_markup(it["price_per_day_usd"])
-            if it.get("price_per_day_ton") is not None:
-                it["price_per_day_ton"] = apply_rental_markup(it["price_per_day_ton"])
+            raw_usd = it.get("price_per_day_usd")
+            raw_ton = it.get("price_per_day_ton") or it.get("price_per_day")
+            if raw_usd is not None:
+                it["price_per_day_usd"] = apply_rental_markup(float(raw_usd))
+            elif raw_ton is not None:
+                it["price_per_day_usd"] = apply_rental_markup(float(raw_ton) * ton_rate)
+            if raw_ton is not None:
+                it["price_per_day_ton"] = apply_rental_markup(float(raw_ton))
     return web.json_response(res)
+
+
+async def web_quote(request: web.Request):
+    addr = request.query.get("address", "").strip()
+    days = max(int(request.query.get("days", "2")), 1)
+    if not addr:
+        return web.json_response({"ok": False, "error": "Missing address"}, status=400)
+    q_res = await get_rental_quote_api(addr, days, kind="rent")
+    if not q_res.get("ok"):
+        return web.json_response({"ok": False, "error": q_res.get("error", "Quote failed")}, status=400)
+    quote = (q_res.get("data") or {}).get("quote") or {}
+    raw_usd = quote.get("total_usd") or quote.get("price_usd")
+    if raw_usd is None and quote.get("total_ton") is not None:
+        raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
+    final_usd = apply_rental_markup(float(raw_usd or 0.0))
+    return web.json_response({"ok": True, "total_usd": final_usd, "per_day_usd": round(final_usd / days, 2), "days": days})
 
 
 async def web_my_rentals(request: web.Request):
@@ -1282,6 +1399,8 @@ async def web_order_stars(request: web.Request):
     u = await _web_auth(request)
     if not u:
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    if u.get("locked"):
+        return web.json_response({"ok": False, "error": t_u(u, "locked_plain")}, status=403)
     body = await request.json()
     qty = int(body.get("quantity", 0))
     target = sanitize_frag_username(body.get("username", ""), u.get("username", ""))
@@ -1296,6 +1415,7 @@ async def web_order_stars(request: web.Request):
         if res.get("ok"):
             inc_stat_bg("stars_ok", qty)
             record_order_event_bg("stars", "completed", uid, target, cost)
+            send_order_log(u, f"{qty} {pe('star')} Stars", cost)
             return web.json_response({"ok": True, "cost": cost, "balance": round(float(user_cache[uid]["balance"]), 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("stars_fail", 1)
@@ -1308,6 +1428,8 @@ async def web_order_premium(request: web.Request):
     u = await _web_auth(request)
     if not u:
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    if u.get("locked"):
+        return web.json_response({"ok": False, "error": t_u(u, "locked_plain")}, status=403)
     body = await request.json()
     months = int(body.get("months", 0))
     target = sanitize_frag_username(body.get("username", ""), u.get("username", ""))
@@ -1322,6 +1444,7 @@ async def web_order_premium(request: web.Request):
         if res.get("ok"):
             inc_stat_bg("premium_ok", 1)
             record_order_event_bg("premium", "completed", uid, target, cost)
+            send_order_log(u, f"Premium ({months}m)", cost)
             return web.json_response({"ok": True, "cost": cost, "balance": round(float(user_cache[uid]["balance"]), 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("premium_fail", 1)
@@ -1334,6 +1457,8 @@ async def web_order_rental(request: web.Request):
     u = await _web_auth(request)
     if not u:
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    if u.get("locked"):
+        return web.json_response({"ok": False, "error": t_u(u, "locked_plain")}, status=403)
     body = await request.json()
     addr = str(body.get("address", "")).strip()
     days = max(int(body.get("days", 2)), 1)
@@ -1366,7 +1491,7 @@ async def web_order_rental(request: web.Request):
                 f"• <b>Paid:</b> <code>${cost:.2f}</code>",
                 kb,
             ))
-            send_log(f"{pe('confirm')} <b>Web App Rental</b> • {display_name(u)} • {html.escape(str(log_name))} ({days}d) • <code>${cost:.2f}</code>")
+            send_rental_log(u, log_name, days, build_nft_link_from_name(log_name))
             return web.json_response({"ok": True, "rental": rental_obj, "balance": round(float(user_cache[uid]["balance"]), 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("rentals_fail", 1)
@@ -1379,6 +1504,8 @@ async def web_rental_extend(request: web.Request):
     u = await _web_auth(request)
     if not u:
         return web.json_response({"ok": False, "error": "Unauthorized"}, status=401)
+    if u.get("locked"):
+        return web.json_response({"ok": False, "error": t_u(u, "locked_plain")}, status=403)
     rid = int(request.match_info["id"])
     body = await request.json()
     days = max(int(body.get("days", 2)), 1)
@@ -1421,6 +1548,7 @@ async def start_web_server():
     app.router.add_get("/api/me", web_me)
     app.router.add_get("/api/collections", web_collections)
     app.router.add_get("/api/listings", web_listings)
+    app.router.add_get("/api/quote", web_quote)
     app.router.add_get("/api/my-rentals", web_my_rentals)
     app.router.add_post("/api/order/stars", web_order_stars)
     app.router.add_post("/api/order/premium", web_order_premium)
@@ -1455,86 +1583,83 @@ async def inline_query_handler(client, iq: InlineQuery):
     parts = q.split()
     if len(parts) < 2 or not parts[0].isdigit():
         return await iq.answer(
-            [
-                InlineQueryResultArticle(
-                    title="Send Telegram Stars",
-                    description="Usage: <stars_qty> <@username>  (e.g. 50 @Cinex_rc)",
-                    input_message_content=InputTextMessageContent(
-                        "Usage: <code>@botusername 50 @username</code> (min 50 Stars)"
-                    ),
-                )
-            ],
-            cache_time=1,
-            is_personal=True,
+            [InlineQueryResultArticle(title="Send Telegram Stars", description="Usage: <stars_qty> <@username>", input_message_content=InputTextMessageContent("Usage: <code>@botusername 50 @username</code>"))],
+            cache_time=1, is_personal=True,
         )
 
     qty = int(parts[0])
     target = sanitize_frag_username(parts[1], "")
     if qty < 50 or qty > 1000000 or not target:
         return await iq.answer(
-            [
-                InlineQueryResultArticle(
-                    title="Invalid Stars or Username",
-                    description="Minimum 50 Stars and a valid @username required.",
-                    input_message_content=InputTextMessageContent("Minimum 50 Stars and a valid @username required."),
-                )
-            ],
-            cache_time=1,
-            is_personal=True,
+            [InlineQueryResultArticle(title="Invalid Stars or Username", description="Minimum 50 Stars and a valid @username required.", input_message_content=InputTextMessageContent("Minimum 50 Stars and a valid @username required."))],
+            cache_time=1, is_personal=True,
         )
 
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+    if u.get("locked"):
+        return await iq.answer(
+            [InlineQueryResultArticle(title=t_u(u, "locked_plain"), description="Contact support", input_message_content=InputTextMessageContent(t_u(u, "locked_msg")))],
+            cache_time=1, is_personal=True,
+        )
+
     bal = float(u.get("balance", 0.0))
     cost = round((qty / 50.0) * PRICE_PER_50_STARS, 2)
-    sufficient = bal + 1e-6 >= cost
-
-    if not sufficient:
+    if bal + 1e-6 < cost:
         need = max(0.0, cost - bal)
         return await iq.answer(
-            [
-                InlineQueryResultArticle(
-                    title=f"Insufficient Balance — Need ${cost:.2f}",
-                    description=f"Your balance: ${bal:.2f} (Need ${need:.2f} more)",
-                    input_message_content=InputTextMessageContent(
-                        f"⚠️ <b>Insufficient Balance</b>\n"
-                        f"• <b>Item:</b> <code>{qty} Stars</code> → <code>@{html.escape(target)}</code>\n"
-                        f"• <b>Cost:</b> <code>${cost:.2f}</code> | <b>Balance:</b> <code>${bal:.2f}</code>"
-                    ),
-                )
-            ],
-            cache_time=1,
-            is_personal=True,
+            [InlineQueryResultArticle(title=f"Insufficient Balance — Need ${cost:.2f}", description=f"Your balance: ${bal:.2f} (Need ${need:.2f} more)", input_message_content=InputTextMessageContent(f"⚠️ <b>Insufficient Balance</b>\n• <b>Item:</b> <code>{qty} Stars</code> → <code>@{html.escape(target)}</code>\n• <b>Cost:</b> <code>${cost:.2f}</code> | <b>Balance:</b> <code>${bal:.2f}</code>"))],
+            cache_time=1, is_personal=True,
         )
 
     cb_payload = f"inl_stars:{uid}:{qty}:{target}"
     await iq.answer(
-        [
-            InlineQueryResultArticle(
-                title=f"Send {qty} Stars to @{target} (${cost:.2f})",
-                description=f"Balance: ${bal:.2f} • Tap to create order",
-                input_message_content=InputTextMessageContent(
-                    f"⭐ <b>Stars Order</b>\n\n"
-                    f"• <b>Recipient:</b> <code>@{html.escape(target)}</code>\n"
-                    f"• <b>Quantity:</b> <code>{qty} Stars</code>\n"
-                    f"• <b>Cost:</b> <code>${cost:.2f}</code>\n\n"
-                    f"Tap <b>Confirm</b> to send."
-                ),
-                reply_markup=InlineKeyboardMarkup(
-                    [[InlineKeyboardButton(f"✅ Confirm (${cost:.2f})", callback_data=cb_payload)]]
-                ),
-            )
-        ],
-        cache_time=1,
-        is_personal=True,
+        [InlineQueryResultArticle(
+            title=f"Send {qty} Stars to @{target} (${cost:.2f})",
+            description=f"Balance: ${bal:.2f} • Tap to create order",
+            input_message_content=InputTextMessageContent(f"⭐ <b>Stars Order</b>\n\n• <b>Recipient:</b> <code>@{html.escape(target)}</code>\n• <b>Quantity:</b> <code>{qty} Stars</code>\n• <b>Cost:</b> <code>${cost:.2f}</code>\n\nTap <b>Confirm</b> to send."),
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"✅ Confirm (${cost:.2f})", callback_data=cb_payload)]]),
+        )],
+        cache_time=1, is_personal=True,
     )
 
 
 async def stats_cmd(client, message: Message):
+    parts = (message.text or "").split(maxsplit=1)
+    target_doc = None
+    if message.reply_to_message and message.reply_to_message.from_user:
+        target_doc = await get_user_async(message.reply_to_message.from_user.id)
+    elif len(parts) > 1:
+        target_doc = await find_user_doc(parts[1])
+        if not target_doc:
+            return await send_ui(message.chat.id, f"{pe('reject')} User not found in database.")
+
+    if target_doc:
+        t_uid = int(target_doc["_id"])
+        u_orders = await asyncio.to_thread(lambda: list(orders_log_col.find({"uid": t_uid})))
+        comp = [o for o in u_orders if o.get("status") == "completed"]
+        stars_cnt = sum(1 for o in comp if o.get("kind") == "stars")
+        prem_cnt = sum(1 for o in comp if o.get("kind") == "premium")
+        rent_cnt = sum(1 for o in comp if o.get("kind") == "rental")
+        spent = sum(float(o.get("amount_usd", 0.0)) for o in comp)
+        lines = [
+            f"{pe('info')} <b>User Stats — {plain_name(target_doc.get('name'))}</b>",
+            f"• <b>ID:</b> <code>{t_uid}</code> | <b>User:</b> @{target_doc.get('username') or 'none'}",
+            f"• <b>Balance:</b> <code>${float(target_doc.get('balance', 0.0)):.2f}</code>",
+            f"• <b>Status:</b> <code>{'LOCKED' if target_doc.get('locked') else 'ACTIVE'}</code>",
+            f"• <b>Completed Orders:</b> <code>{len(comp)}</code> (Total: <code>{len(u_orders)}</code>)",
+            f"• <b>Stars:</b> <code>{stars_cnt}</code> | <b>Premium:</b> <code>{prem_cnt}</code> | <b>Rentals:</b> <code>{rent_cnt}</code>",
+            f"• <b>Total Spent:</b> <code>${spent:.2f}</code>",
+        ]
+        return await send_ui(message.chat.id, "\n".join(lines))
+
     st = await asyncio.to_thread(stats_col.find_one, {"_id": "global"}) or {}
+    total_users = await asyncio.to_thread(users_col.count_documents, {})
+    locked_users = await asyncio.to_thread(users_col.count_documents, {"locked": True})
     bal_api = await reviveal_request("GET", "/balance")
     api_bal = (bal_api.get("data") or {}).get("balance_usd", "N/A") if bal_api.get("ok") else "N/A"
     lines = [
         f"{pe('info')} <b>Owner Stats</b>\n",
+        f"• <b>Total Users:</b> <code>{total_users}</code> | <b>Locked:</b> <code>{locked_users}</code>",
         f"• <b>Total Deposits:</b> <code>${float(st.get('total_deposits_usd', 0.0)):.2f}</code> ({int(st.get('deposit_count', 0))})",
         f"• <b>Stars Delivered:</b> <code>{int(st.get('stars_ok', 0))}</code> | <b>Failed:</b> <code>{int(st.get('stars_fail', 0))}</code>",
         f"• <b>Premium Delivered:</b> <code>{int(st.get('premium_ok', 0))}</code> | <b>Failed:</b> <code>{int(st.get('premium_fail', 0))}</code>",
@@ -1543,6 +1668,40 @@ async def stats_cmd(client, message: Message):
         f"• <b>API Balance:</b> <code>${api_bal}</code>" if isinstance(api_bal, (int, float)) else f"• <b>API Balance:</b> <code>{api_bal}</code>",
     ]
     await send_ui(message.chat.id, "\n".join(lines))
+
+
+async def _set_lock_cmd(message: Message, lock_state: bool):
+    parts = (message.text or "").split(maxsplit=1)
+    target_uid = None
+    if message.reply_to_message and message.reply_to_message.from_user:
+        target_uid = message.reply_to_message.from_user.id
+    elif len(parts) > 1:
+        doc = await find_user_doc(parts[1])
+        target_uid = int(doc["_id"]) if doc else (int(parts[1]) if parts[1].strip().isdigit() else None)
+    if not target_uid:
+        return await send_ui(message.chat.id, f"Usage: <code>/{'lock' if lock_state else 'unlock'} &lt;user_id/@username&gt;</code>")
+    await set_user_fields_async(target_uid, {"locked": lock_state})
+    status_txt = "LOCKED" if lock_state else "UNLOCKED"
+    await send_ui(message.chat.id, f"{pe('confirm')} User <code>{target_uid}</code> is now <b>{status_txt}</b>.")
+
+
+async def lock_cmd(client, message: Message):
+    await _set_lock_cmd(message, True)
+
+
+async def unlock_cmd(client, message: Message):
+    await _set_lock_cmd(message, False)
+
+
+async def broadcast_cmd(client, message: Message):
+    uid = message.from_user.id
+    bc_drafts[uid] = {"text": None, "photo": None, "buttons": []}
+    user_states.pop(uid, None)
+    await send_ui(
+        message.chat.id,
+        f"{pe('rocket')} <b>Broadcast Builder</b>\n\nMessage, image aur buttons set karo, phir <b>Preview</b> karke <b>Start Broadcast</b> dabao.",
+        bc_panel_kb(),
+    )
 
 
 async def checkorder_cmd(client, message: Message):
@@ -1651,15 +1810,17 @@ async def rain_cmd(client, message: Message):
     fu = message.from_user
     if not fu:
         return
+    uid = fu.id
+    u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+    if u.get("locked"):
+        return await send_ui(message.chat.id, t_u(u, "locked_msg"))
     parts = message.text.split()
     if len(parts) < 3 or not parts[1].isdigit() or not parts[2].isdigit():
         return await send_ui(message.chat.id, f"{pe('rain')} <b>Usage:</b> <code>/rain &lt;stars_each&gt; &lt;winners&gt;</code>")
     stars_each, winners_count = int(parts[1]), int(parts[2])
     if stars_each < 50 or not (1 <= winners_count <= 20):
         return await send_ui(message.chat.id, f"{pe('warn')} Min <b>50 Stars</b> per winner (1–20 winners).")
-    uid = fu.id
     async with get_user_lock(uid):
-        u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
         total_cost = round((stars_each * winners_count / 50.0) * PRICE_PER_50_STARS, 2)
         if float(u.get("balance", 0.0)) + 1e-6 < total_cost:
             return await send_ui(message.chat.id, t_u(u, "rain_low", need=total_cost, bal=float(u.get("balance", 0.0))))
@@ -1721,14 +1882,8 @@ async def _show_gift_collections(chat_id: int, msg_id: int, u: dict, page: int =
     chunk = cols[page * per_page:(page + 1) * per_page]
 
     rental_cache[chat_id] = {
-        "category": "gifts",
-        "collections": cols,
-        "col_page": page,
-        "collection_addr": None,
-        "items": [],
-        "cursor": None,
-        "next_cursor": None,
-        "prev_cursors": [],
+        "category": "gifts", "collections": cols, "col_page": page,
+        "collection_addr": None, "items": [], "cursor": None, "next_cursor": None, "prev_cursors": [],
     }
 
     lines = [f"{pe('ton')} <b>Gift Rentals — Categories</b> (Page <code>{page + 1}/{total_pages}</code>)\n"]
@@ -1751,14 +1906,8 @@ async def _show_gift_collections(chat_id: int, msg_id: int, u: dict, page: int =
 
 
 async def _show_rental_listings(
-    chat_id: int,
-    msg_id: int,
-    u: dict,
-    category: str = "gifts",
-    collection_addr: str = None,
-    collection_name: str = None,
-    cursor: str = None,
-    prev_cursors: list = None,
+    chat_id: int, msg_id: int, u: dict, category: str = "gifts",
+    collection_addr: str = None, collection_name: str = None, cursor: str = None, prev_cursors: list = None,
 ):
     res = await list_rentals_api(category=category, collection=collection_addr, limit=6, cursor=cursor)
     if not res.get("ok"):
@@ -1767,18 +1916,13 @@ async def _show_rental_listings(
     items = [it for it in (data.get("items") or []) if it.get("address")][:6]
     next_cursor = data.get("next_cursor")
     prev_stack = list(prev_cursors or [])
+    ton_rate = await fetch_ton_usd_rate()
 
     existing = rental_cache.get(chat_id) or {}
     rental_cache[chat_id] = {
-        "category": category,
-        "collections": existing.get("collections"),
-        "col_page": existing.get("col_page", 0),
-        "collection_addr": collection_addr,
-        "collection_name": collection_name,
-        "items": items,
-        "cursor": cursor,
-        "next_cursor": next_cursor,
-        "prev_cursors": prev_stack,
+        "category": category, "collections": existing.get("collections"), "col_page": existing.get("col_page", 0),
+        "collection_addr": collection_addr, "collection_name": collection_name,
+        "items": items, "cursor": cursor, "next_cursor": next_cursor, "prev_cursors": prev_stack,
     }
 
     title = html.escape(collection_name or f"{category.title()} Rentals")
@@ -1787,20 +1931,18 @@ async def _show_rental_listings(
         addr = it.get("address", "")
         name = str(it.get("name") or addr[:12])
         min_d = it.get("min_days", 1)
+        raw_usd = it.get("price_per_day_usd")
+        raw_ton = it.get("price_per_day_ton") or it.get("price_per_day")
         price_str = ""
-        if it.get("price_per_day_usd") is not None:
-            price_str = f" — <code>${apply_rental_markup(it['price_per_day_usd']):.2f}/d</code>"
-        elif it.get("price_per_day_ton") is not None:
-            price_str = f" — <code>{apply_rental_markup(it['price_per_day_ton']):.2f} TON/d</code>"
+        if raw_usd is not None:
+            price_str = f" — <code>${apply_rental_markup(float(raw_usd)):.2f}/d</code>"
+        elif raw_ton is not None:
+            price_str = f" — <code>${apply_rental_markup(float(raw_ton) * ton_rate):.2f}/d</code>"
         nft_url = build_nft_link(it)
         link_html = f' <a href="{html.escape(nft_url)}">NFT</a>' if nft_url else ""
         lines.append(f"• <b>{html.escape(name)}</b>{price_str} (min {min_d}d){link_html}")
 
-    kb = []
-    for idx, it in enumerate(items):
-        name = str(it.get("name") or it.get("address", "")[:12])
-        kb.append([btn(f"Quote {name[:22]}", callback_data=f"rent_pick:{idx}")])
-
+    kb = [[btn(f"Quote {str(it.get('name') or it.get('address', '')[:12])[:22]}", callback_data=f"rent_pick:{idx}")] for idx, it in enumerate(items)]
     nav = []
     if prev_stack:
         nav.append(btn("Back", callback_data="rent_prev", emoji_key="back"))
@@ -1825,10 +1967,7 @@ async def _show_my_rentals(chat_id: int, msg_id: int, u: dict, state: str = "act
     for it in items:
         rid = it.get("id")
         lines.append(f"• <code>#{rid}</code> {html.escape(str(it.get('name') or 'Gift'))} — <code>{it.get('state')}</code> ({it.get('days')}d)")
-        kb.append([
-            btn(f"Extend #{rid}", callback_data=f"rent_ext:{rid}:2"),
-            btn(f"TON #{rid}", callback_data=f"rent_tc:{rid}", style="success"),
-        ])
+        kb.append([btn(f"Extend #{rid}", callback_data=f"rent_ext:{rid}:2"), btn(f"TON #{rid}", callback_data=f"rent_tc:{rid}", style="success")])
     nav = []
     if data.get("next_cursor"):
         nav.append(btn("Next", callback_data="my_rentals_next", emoji_key="next"))
@@ -1858,41 +1997,27 @@ async def cb_handler(client, cb: CallbackQuery):
         try:
             async with get_user_lock(uid):
                 u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+                if u.get("locked"):
+                    return answer_cb_fast(cb.id, t_u(u, "locked_plain"), show_alert=True)
                 if not await deduct_balance_async(uid, cost):
                     bal = float(u.get("balance", 0.0))
                     answer_cb_fast(cb.id, f"Insufficient balance! Need ${cost:.2f}, have ${bal:.2f}", show_alert=True)
-                    await edit_inline_ui(
-                        imid,
-                        f"⚠️ <b>Insufficient Balance</b>\n• <b>Order:</b> <code>{qty} Stars</code> → <code>@{html.escape(target)}</code>\n• <b>Cost:</b> <code>${cost:.2f}</code> | <b>Balance:</b> <code>${bal:.2f}</code>",
-                        [],
-                    )
+                    await edit_inline_ui(imid, f"⚠️ <b>Insufficient Balance</b>\n• <b>Order:</b> <code>{qty} Stars</code> → <code>@{html.escape(target)}</code>\n• <b>Cost:</b> <code>${cost:.2f}</code> | <b>Balance:</b> <code>${bal:.2f}</code>", [])
                     return
                 answer_cb_fast(cb.id, "Processing order...")
-                await edit_inline_ui(
-                    imid,
-                    f"⭐ <b>Processing {qty} Stars → @{html.escape(target)}...</b>\n<i>Please wait — Fragment delivery may take 5–10 minutes.</i>",
-                    [],
-                )
+                await edit_inline_ui(imid, f"⭐ <b>Processing {qty} Stars → @{html.escape(target)}...</b>\n<i>Please wait — Fragment delivery may take 5–10 minutes.</i>", [])
                 res = await buy_stars_api(target, qty, reference=f"inl-{uid}")
                 if res.get("ok"):
                     inc_stat_bg("stars_ok", qty)
                     record_order_event_bg("stars", "completed", uid, target, cost)
-                    await edit_inline_ui(
-                        imid,
-                        f"✅ <b>Stars Delivered!</b>\n• <b>Recipient:</b> <code>@{html.escape(target)}</code>\n• <b>Amount:</b> <code>{qty} Stars</code>\n• <b>Paid:</b> <code>${cost:.2f}</code>",
-                        [],
-                    )
-                    send_log(f"{pe('confirm')} <b>Inline Stars</b> • {display_name(u)} • {qty} Stars → @{target} • <code>${cost:.2f}</code>")
+                    await edit_inline_ui(imid, f"✅ <b>Stars Delivered!</b>\n• <b>Recipient:</b> <code>@{html.escape(target)}</code>\n• <b>Amount:</b> <code>{qty} Stars</code>\n• <b>Paid:</b> <code>${cost:.2f}</code>", [])
+                    send_order_log(u, f"{qty} {pe('star')} Stars", cost)
                 else:
                     await add_balance_async(uid, cost)
                     inc_stat_bg("stars_fail", 1)
                     inc_stat_bg("refund_count", 1)
                     record_order_event_bg("stars", "refunded", uid, target, cost, error=str(res.get("error")))
-                    await edit_inline_ui(
-                        imid,
-                        f"❌ <b>Order Failed (Refunded)</b>\n• <b>Error:</b> <code>{html.escape(str(res.get('error')))}</code>",
-                        [],
-                    )
+                    await edit_inline_ui(imid, f"❌ <b>Order Failed (Refunded)</b>\n• <b>Error:</b> <code>{html.escape(str(res.get('error')))}</code>", [])
                     notify_owners(format_owner_error("Inline Stars Failed & Refunded", display_name(u), uid, target, f"{qty} Stars", cost, res))
         finally:
             inline_processing.discard(imid)
@@ -1903,6 +2028,48 @@ async def cb_handler(client, cb: CallbackQuery):
         return
     chat_id, msg_id = cb.message.chat.id, cb.message.id
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+
+    # --- BROADCAST BUILDER CALLBACKS ---
+    if data.startswith("bc:") and uid in OWNER_IDS:
+        action = data.split(":")[1]
+        draft = bc_drafts.setdefault(uid, {"text": None, "photo": None, "buttons": []})
+        if action == "add_text":
+            user_states[uid] = {"step": "BC_TEXT"}
+            return await send_ui(chat_id, "✍️ Broadcast ka <b>message text</b> bhejo:")
+        if action == "add_image":
+            user_states[uid] = {"step": "BC_IMAGE"}
+            return await send_ui(chat_id, "🖼 Broadcast ke liye <b>image</b> bhejo:")
+        if action == "add_btns":
+            user_states[uid] = {"step": "BC_BUTTONS"}
+            return await send_ui(chat_id, "🔗 Buttons bhejo:\n<code>Play Now - https://t.me/yourbot</code>")
+        if action == "preview":
+            if not draft["text"] and not draft["photo"]:
+                return await send_ui(chat_id, f"{pe('warn')} Pehle message ya image add karo!")
+            kb = build_bc_kb(draft["buttons"])
+            if draft["photo"]:
+                return await send_photo_ui(chat_id, draft["photo"], draft["text"], kb)
+            return await send_ui(chat_id, draft["text"], kb)
+        if action == "start":
+            if not draft["text"] and not draft["photo"]:
+                return await send_ui(chat_id, f"{pe('warn')} Pehle message ya image add karo!")
+            bc_drafts.pop(uid, None)
+            user_states.pop(uid, None)
+            await edit_ui(chat_id, msg_id, f"{pe('rocket')} <b>Broadcast started...</b>")
+            kb = build_bc_kb(draft["buttons"])
+            all_ids = await asyncio.to_thread(lambda: [d["_id"] for d in users_col.find({}, {"_id": 1})])
+            sent, failed = 0, 0
+            for target_id in all_ids:
+                res = await (send_photo_ui(target_id, draft["photo"], draft["text"], kb) if draft["photo"] else send_ui(target_id, draft["text"], kb))
+                if res.get("ok"):
+                    sent += 1
+                else:
+                    failed += 1
+                await asyncio.sleep(0.05)
+            return await send_ui(chat_id, f"{pe('confirm')} <b>Broadcast Done!</b>\n• <b>Sent:</b> <code>{sent}</code>\n• <b>Failed:</b> <code>{failed}</code>")
+        if action == "cancel":
+            bc_drafts.pop(uid, None)
+            user_states.pop(uid, None)
+            return await edit_ui(chat_id, msg_id, f"{pe('cancel')} Broadcast cancelled.")
 
     if data == "tc_cancel":
         user_states.pop(uid, None)
@@ -1916,6 +2083,10 @@ async def cb_handler(client, cb: CallbackQuery):
         user_states.pop(uid, None)
         save_user_session_bg(uid)
         return await edit_ui(chat_id, msg_id, t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF"), main_kb(u))
+
+    if data in ("menu_stars", "menu_premium") or data.startswith("menu_rentals:"):
+        if u.get("locked"):
+            return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
 
     if data == "menu_stars":
         user_states[uid] = {"step": "STARS_QTY"}
@@ -1980,6 +2151,8 @@ async def cb_handler(client, cb: CallbackQuery):
         return await _show_rental_listings(chat_id, msg_id, u, category=cache.get("category", "gifts"), collection_addr=cache.get("collection_addr"), collection_name=cache.get("collection_name"), cursor=prev_cur, prev_cursors=prev_stack)
 
     if data.startswith("rent_pick:"):
+        if u.get("locked"):
+            return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
         idx = int(data.split(":")[1])
         cache = rental_cache.get(chat_id) or {}
         items = cache.get("items") or []
@@ -1995,15 +2168,8 @@ async def cb_handler(client, cb: CallbackQuery):
         provider_cost = float(quote.get("total_usd") or 0.0)
         cost = apply_rental_markup(provider_cost)
         pending_orders[uid] = {
-            "type": "rental",
-            "address": addr,
-            "name": quote.get("name") or item.get("name") or addr[:12],
-            "days": days,
-            "cost": cost,
-            "provider_cost": provider_cost,
-            "chat_id": chat_id,
-            "msg_id": msg_id,
-            "processing": False,
+            "type": "rental", "address": addr, "name": quote.get("name") or item.get("name") or addr[:12],
+            "days": days, "cost": cost, "provider_cost": provider_cost, "chat_id": chat_id, "msg_id": msg_id, "processing": False,
         }
         save_user_session_bg(uid)
         return await render_order_summary(uid, chat_id, msg_id)
@@ -2023,15 +2189,11 @@ async def cb_handler(client, cb: CallbackQuery):
         return
 
     if data.startswith("rent_ext:"):
+        if u.get("locked"):
+            return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
         _, rid_s, days_s = data.split(":")
         res = await extend_rental_api(int(rid_s), int(days_s))
         msg = f"{pe('confirm')} Extended #{rid_s}!" if res.get("ok") else f"{pe('reject')} {html.escape(str(res.get('error')))}"
-        return await edit_ui(chat_id, msg_id, msg, back_kb(u, "my_rentals"))
-
-    if data.startswith("rent_code:"):
-        rid_s = data.split(":")[1]
-        res = await login_code_rental_api(int(rid_s))
-        msg = f"{pe('info')} Code response: <code>{html.escape(json.dumps(res.get('data'))[:300])}</code>" if res.get("ok") else f"{pe('reject')} {html.escape(str(res.get('error')))}"
         return await edit_ui(chat_id, msg_id, msg, back_kb(u, "my_rentals"))
 
     if data == "recipient_self":
@@ -2057,6 +2219,8 @@ async def cb_handler(client, cb: CallbackQuery):
         return await edit_ui(chat_id, msg_id, t_u(u, "order_rejected"), back_kb(u))
 
     if data == "order_confirm":
+        if u.get("locked"):
+            return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
         async with get_user_lock(uid):
             order = pending_orders.get(uid)
             if not order or order.get("processing"):
@@ -2104,7 +2268,12 @@ async def cb_handler(client, cb: CallbackQuery):
                 )
                 await edit_ui(chat_id, msg_id, t_u(u, "order_success", item=f"<code>{item_plain}</code>", recipient=log_target, cost=cost), kb)
                 record_order_event_bg(order["type"], "completed", uid, log_target, cost, extra_id=rid)
-                send_log(f"{pe('confirm')} <b>Delivered</b> • {display_name(u)} • {item_plain} • <code>${cost:.2f}</code>")
+                if order["type"] == "rental":
+                    send_rental_log(u, log_target, order["days"], build_nft_link_from_name(log_target))
+                elif order["type"] == "stars":
+                    send_order_log(u, f"{order['qty_or_months']} {pe('star')} Stars", cost)
+                else:
+                    send_order_log(u, f"Premium ({order['qty_or_months']}m)", cost)
             else:
                 await add_balance_async(uid, cost)
                 inc_stat_bg(stat_fail, 1)
@@ -2119,10 +2288,7 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "dep_ton":
         memo = f"DEP{uid}"
         tk_url = f"https://app.tonkeeper.com/transfer/{urllib.parse.quote(TON_DEPOSIT_ADDRESS)}?text={urllib.parse.quote(memo)}"
-        kb = [
-            [btn("Open in Tonkeeper", url=tk_url, style="success", emoji_key="ton")],
-            [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")],
-        ]
+        kb = [[btn("Open in Tonkeeper", url=tk_url, style="success", emoji_key="ton")], [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]]
         return await edit_ui(chat_id, msg_id, t_u(u, "ton_deposit", addr=TON_DEPOSIT_ADDRESS, memo=memo), kb)
     if data == "dep_xrocket":
         user_states[uid] = {"step": "XROCKET_AMT"}
@@ -2174,10 +2340,37 @@ async def cb_handler(client, cb: CallbackQuery):
 async def text_handler(client, message: Message):
     fu, uid = message.from_user, message.from_user.id
     st = user_states.get(uid)
-    if not st or not message.text:
+    if not st:
+        return
+    step = st["step"]
+
+    # --- BROADCAST INPUTS ---
+    if uid in OWNER_IDS and step in ("BC_TEXT", "BC_IMAGE", "BC_BUTTONS"):
+        draft = bc_drafts.setdefault(uid, {"text": None, "photo": None, "buttons": []})
+        if step == "BC_IMAGE" and message.photo:
+            draft["photo"] = message.photo.file_id
+            user_states.pop(uid, None)
+            return await send_ui(message.chat.id, f"{pe('confirm')} Image saved!", bc_panel_kb())
+        if step == "BC_TEXT" and message.text:
+            draft["text"] = message.text.html
+            user_states.pop(uid, None)
+            return await send_ui(message.chat.id, f"{pe('confirm')} Message saved!", bc_panel_kb())
+        if step == "BC_BUTTONS" and message.text:
+            btns = []
+            for line in message.text.splitlines():
+                if "-" in line:
+                    label, url = [x.strip() for x in line.split("-", 1)]
+                    if label and url.startswith(("http://", "https://")):
+                        btns.append({"text": label, "url": url})
+            draft["buttons"] = btns
+            user_states.pop(uid, None)
+            return await send_ui(message.chat.id, f"{pe('confirm')} {len(btns)} button(s) saved!", bc_panel_kb())
+        return
+
+    if not message.text:
         return
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
-    step, txt = st["step"], message.text.strip()
+    txt = message.text.strip()
 
     if step == "TONCONNECT_URL":
         rid = int(st["rental_id"])
@@ -2250,15 +2443,28 @@ async def text_handler(client, message: Message):
         if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
             return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
         try:
-            amt = round(float(txt), 2)
-            assert amt > 0
+            amt = round(float(txt.replace(",", ".")), 2)
+            assert amt >= 0.1
             net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
             session = await get_http_session()
-            async with session.post("https://pay.xrocket.tg/tg-invoices", headers={"Rocket-Pay-Key": XROCKET_API_KEY}, json={"amount": amt, "currency": "USDT", "description": f"Deposit {uid}", "payload": str(uid)}, timeout=aiohttp.ClientTimeout(total=15)) as r:
+            headers = {
+                "Authorization": f"Bearer {XROCKET_API_KEY}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            }
+            payload = {
+                "priceAmount": str(amt),
+                "priceCurrency": "USDT",
+                "payCurrencies": ["USDT"],
+                "description": f"Deposit for Smug Market ({uid})",
+            }
+            async with session.post(f"{XROCKET_BASE_URL}/invoices", headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
                 res = await r.json()
-                inv = res.get("data", {})
-                if inv.get("link") and inv.get("id"):
-                    await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv["id"], "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
+                inv_id = str(res.get("id") or res.get("data", {}).get("id") or "")
+                links = res.get("links") or {}
+                inv_link = links.get("telegramBotLink") or links.get("webLink") or res.get("link") or res.get("payUrl") or ""
+                if r.status in (200, 201) and inv_id and inv_link:
+                    await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv_id, "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
                     return await send_ui(
                         message.chat.id,
                         f"{pe('rocket')} <b>xRocket Deposit Invoice</b>\n\n"
@@ -2266,7 +2472,7 @@ async def text_handler(client, message: Message):
                         f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> <code>${amt - net_usd:.2f}</code>\n"
                         f"• <b>You Receive:</b> <code>${net_usd:.2f}</code>\n\n"
                         f"Tap <b>Pay</b> below to complete your deposit:",
-                        [[btn(f"Pay ${amt:.2f} via xRocket", url=inv["link"], style="success", emoji_key="rocket")],
+                        [[btn(f"Pay ${amt:.2f}", url=inv_link, style="success", emoji_key="rocket")],
                          [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]],
                     )
                 return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(res))}</code>", back_kb(u, "menu_wallet"))
@@ -2276,6 +2482,9 @@ async def text_handler(client, message: Message):
 
 bot.add_handler(MessageHandler(start_cmd, filters.command("start") & filters.private))
 bot.add_handler(MessageHandler(stats_cmd, filters.command("stats") & filters.user(OWNER_IDS)))
+bot.add_handler(MessageHandler(lock_cmd, filters.command("lock") & filters.user(OWNER_IDS)))
+bot.add_handler(MessageHandler(unlock_cmd, filters.command("unlock") & filters.user(OWNER_IDS)))
+bot.add_handler(MessageHandler(broadcast_cmd, filters.command("broadcast") & filters.user(OWNER_IDS)))
 bot.add_handler(MessageHandler(checkorder_cmd, filters.command("checkorder") & filters.user(OWNER_IDS)))
 bot.add_handler(MessageHandler(refunds_cmd, filters.command("refunds") & filters.user(OWNER_IDS)))
 bot.add_handler(MessageHandler(setbal_cmd, filters.command("setbal") & filters.user(OWNER_IDS)))
@@ -2288,10 +2497,14 @@ bot.add_handler(MessageHandler(rain_cmd, filters.command("rain") & filters.group
 bot.add_handler(MessageHandler(chatlb_cmd, filters.command("chatlb") & filters.group))
 bot.add_handler(InlineQueryHandler(inline_query_handler))
 bot.add_handler(CallbackQueryHandler(cb_handler))
-bot.add_handler(MessageHandler(text_handler, filters.private & ~filters.command(["start", "stats", "checkorder", "refunds", "setbal", "apicheck", "rentals", "download"])))
+bot.add_handler(MessageHandler(
+    text_handler,
+    filters.private & (filters.text | filters.photo) & ~filters.command(["start", "stats", "lock", "unlock", "broadcast", "checkorder", "refunds", "setbal", "apicheck", "rentals", "download"]),
+))
 
 
 async def main():
+    global BOT_USERNAME
     try:
         await asyncio.to_thread(mongo_client.admin.command, "ping")
         print("MongoDB Connected OK!")
@@ -2304,18 +2517,20 @@ async def main():
     await bot.start()
     try:
         await bot.set_bot_commands([
-            BotCommand("start", "Open Store"),
+            BotCommand("start", "Open Smug Market"),
             BotCommand("rain", "Start Stars Rain (Group)"),
             BotCommand("chatlb", "Chat Rain Leaderboard (Group)")
         ])
     except Exception:
         pass
 
+    me = await bot.get_me()
+    BOT_USERNAME = me.username or ""
+    asyncio.create_task(log_worker())
     asyncio.create_task(provider_health_watcher())
     asyncio.create_task(ton_deposit_watcher())
     asyncio.create_task(xrocket_deposit_watcher())
-    me = await bot.get_me()
-    print(f"Bot Started: @{me.username}")
+    print(f"Bot Started: @{BOT_USERNAME}")
     await idle()
     if http_session and not http_session.closed:
         await http_session.close()
