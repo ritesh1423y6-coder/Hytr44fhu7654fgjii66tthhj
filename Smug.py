@@ -142,6 +142,7 @@ EMOJI_IDS = {
     "clock": "5902050947567194830",
     "block": "5292032112541574459",
     "info": "6028435952299413210",
+    "wave": "",  # <-- Yahan apni ✋ premium emoji ID daal dena
 }
 
 FALLBACKS = {
@@ -151,6 +152,7 @@ FALLBACKS = {
     "reject": "❌", "cancel": "🚫", "deposit": "➕", "rain": "🌧",
     "lb": "🏆", "anon": "🥷", "warn": "⚠️", "back": "⬅️", "next": "➡️",
     "self": "👤", "clock": "⏱", "block": "🚫", "info": "ℹ️",
+    "wave": "✋",
 }
 
 
@@ -289,7 +291,7 @@ async def edit_inline_ui(inline_message_id: str, text: str, keyboard: list = Non
 
 
 async def delete_ui(chat_id: int, message_id: int):
-    asyncio.create_task(bot_api("deleteMessage", {"chat_id": chat_id, "message_id": message_id}))
+    await bot_api("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
 
 
 def answer_cb_fast(cb_id: str, text: str = None, show_alert: bool = False):
@@ -799,7 +801,7 @@ async def probe_provider_health() -> dict:
 # ==========================================
 TEXTS = {
     "en": {
-        "welcome": "{star} <b>Welcome to Smug Market!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
+        "welcome": "Hy <b>{name}</b> {wave}\n\n{star} <b>Welcome to Smug Market!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
         "onboard_lang": "{lang} <b>Select your language / Выберите язык</b>\n\nChoose your preferred language to continue:",
         "onboard_tos": (
             "{info} <b>Terms &amp; Conditions</b>\n\n"
@@ -877,7 +879,7 @@ TEXTS = {
         "tonconnect_fail": "{reject} <b>Request Failed — Not Confirmed</b>\n• <b>Error:</b> <code>{err}</code>",
     },
     "ru": {
-        "welcome": "{star} <b>Добро пожаловать в Smug Market!</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
+        "welcome": "Привет <b>{name}</b> {wave}\n\n{star} <b>Добро пожаловать в Smug Market!</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
         "onboard_lang": "{lang} <b>Выберите язык / Select your language</b>\n\nВыберите язык для продолжения:",
         "onboard_tos": (
             "{info} <b>Условия использования</b>\n\n"
@@ -1000,6 +1002,7 @@ def _get_or_create_user_sync(uid: int, name: str = "", username: str = "") -> di
         doc = {
             "_id": uid, "name": name or "User", "username": clean_u,
             "balance": 0.0, "lang": "en", "anonymous": False, "locked": False,
+            "onboarded": False,
             "login_key": f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}",
             "rain_activity_min": 10, "rain_blocked": [],
         }
@@ -1699,6 +1702,16 @@ async def start_cmd(client, message: Message):
     u = await get_user_async(fu.id, fu.first_name, extract_username_from_obj(fu))
     user_states.pop(fu.id, None)
     save_user_session_bg(fu.id)
+
+    if u.get("onboarded"):
+        text = t_u(
+            u, "welcome",
+            name=plain_name(u.get("name")),
+            bal=float(u.get("balance", 0.0)),
+            anon_st="ON" if u.get("anonymous") else "OFF",
+        )
+        return await send_media_slot("start.mp4", message.chat.id, text, main_kb(u))
+
     kb = [[
         btn("English", callback_data="onboard_lang:en", style="primary", emoji_key="en"),
         btn("Русский", callback_data="onboard_lang:ru", style="primary", emoji_key="ru"),
@@ -2165,32 +2178,40 @@ async def cb_handler(client, cb: CallbackQuery):
     chat_id, msg_id = cb.message.chat.id, cb.message.id
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
 
-    # --- ONBOARDING FLOW (LANGUAGE -> TOS -> BACKUP KEY -> DONE) ---
+    # --- ONBOARDING FLOW (1ST TIME ONLY) ---
     if data.startswith("onboard_lang:"):
         lang = data.split(":")[1]
         if lang not in ("en", "ru"):
             lang = "en"
+        await delete_ui(chat_id, msg_id)
         await set_user_fields_async(uid, {"lang": lang})
         u["lang"] = lang
-        delete_ui(chat_id, msg_id)
         kb = [[btn(t_u(u, "btn_accept"), callback_data="onboard_accept", style="success", emoji_key="confirm")]]
         await send_ui(chat_id, t_u(u, "onboard_tos"), kb)
         return
 
     if data == "onboard_accept":
-        delete_ui(chat_id, msg_id)
+        await delete_ui(chat_id, msg_id)
         key = u.get("login_key")
         if not key:
             raw = uuid.uuid4().hex[:16].upper()
             key = f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}"
             await set_user_fields_async(uid, {"login_key": key})
+            u["login_key"] = key
         kb = [[btn(t_u(u, "btn_done"), callback_data="onboard_done", style="success", emoji_key="confirm")]]
         await send_ui(chat_id, t_u(u, "onboard_key", key=html.escape(key)), kb)
         return
 
     if data == "onboard_done":
+        await set_user_fields_async(uid, {"onboarded": True})
+        u["onboarded"] = True
         await bot_api("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg_id, "reply_markup": {"inline_keyboard": []}})
-        text = t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF")
+        text = t_u(
+            u, "welcome",
+            name=plain_name(u.get("name")),
+            bal=float(u.get("balance", 0.0)),
+            anon_st="ON" if u.get("anonymous") else "OFF",
+        )
         await send_media_slot("start.mp4", chat_id, text, main_kb(u))
         return
 
@@ -2239,15 +2260,29 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "tc_cancel":
         user_states.pop(uid, None)
         save_user_session_bg(uid)
-        delete_ui(chat_id, msg_id)
-        text = t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF")
+        await delete_ui(chat_id, msg_id)
+        text = t_u(
+            u, "welcome",
+            name=plain_name(u.get("name")),
+            bal=float(u.get("balance", 0.0)),
+            anon_st="ON" if u.get("anonymous") else "OFF",
+        )
         await send_media_slot("start.mp4", chat_id, text, main_kb(u))
         return
 
     if data == "back_main":
         user_states.pop(uid, None)
         save_user_session_bg(uid)
-        return await edit_ui(chat_id, msg_id, t_u(u, "welcome", bal=float(u.get("balance", 0.0)), anon_st="ON" if u.get("anonymous") else "OFF"), main_kb(u))
+        return await edit_ui(
+            chat_id, msg_id,
+            t_u(
+                u, "welcome",
+                name=plain_name(u.get("name")),
+                bal=float(u.get("balance", 0.0)),
+                anon_st="ON" if u.get("anonymous") else "OFF",
+            ),
+            main_kb(u),
+        )
 
     if data in ("menu_stars", "menu_premium") or data.startswith("menu_rentals:"):
         if u.get("locked"):
