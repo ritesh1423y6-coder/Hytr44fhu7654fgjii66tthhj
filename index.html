@@ -36,6 +36,51 @@
       overflow-x: hidden;
     }
 
+    /* Splash / Loading Screen */
+    #splash {
+      position: fixed; inset: 0; z-index: 999;
+      background: radial-gradient(100% 70% at 50% 20%, #102046 0%, #050810 70%);
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+      padding: 72px 24px 56px;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    #splash.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+    .splash-brand {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 20px; font-weight: 800; letter-spacing: -0.02em;
+    }
+    .splash-logo {
+      width: 42px; height: 42px; border-radius: 14px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      display: grid; place-items: center;
+      box-shadow: 0 0 28px rgba(59, 130, 246, 0.55);
+    }
+    .splash-orb {
+      width: 136px; height: 136px; border-radius: 36px;
+      background: linear-gradient(135deg, rgba(37, 99, 235, 0.28), rgba(16, 185, 129, 0.16));
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      display: grid; place-items: center;
+      box-shadow: 0 0 60px rgba(37, 99, 235, 0.35);
+      animation: pulseOrb 1.8s ease-in-out infinite;
+    }
+    @keyframes pulseOrb {
+      0%, 100% { transform: scale(1); box-shadow: 0 0 45px rgba(37, 99, 235, 0.32); }
+      50% { transform: scale(1.05); box-shadow: 0 0 70px rgba(59, 130, 246, 0.55); }
+    }
+    .splash-foot { width: 100%; max-width: 260px; text-align: center; }
+    .splash-user { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: #f8fafc; }
+    .prog-track {
+      width: 100%; height: 7px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.18); overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #10b981, #3b82f6);
+      border-radius: 999px;
+      transition: width 0.18s ease;
+    }
+    .prog-pct { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+
     .app {
       max-width: 480px;
       margin: 0 auto;
@@ -44,48 +89,32 @@
 
     /* Top Bar */
     .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 16px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; margin-bottom: 16px;
     }
-    .user-chip {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
+    .user-chip { display: flex; align-items: center; gap: 10px; min-width: 0; }
     .avatar {
-      width: 40px; height: 40px;
-      border-radius: 50%;
+      width: 40px; height: 40px; border-radius: 50%;
       background: linear-gradient(135deg, #2563eb, #1e293b);
       border: 1px solid rgba(255,255,255,0.16);
       display: grid; place-items: center;
-      font-weight: 700; font-size: 15px;
-      overflow: hidden; flex-shrink: 0;
+      font-weight: 700; font-size: 15px; overflow: hidden; flex-shrink: 0;
     }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
     .u-meta { min-width: 0; }
-    .u-name {
-      font-size: 15px; font-weight: 700;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    .u-name { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .u-handle { font-size: 12px; color: var(--muted); }
 
     .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
     .lang-btn {
-      width: 38px; height: 38px;
-      border-radius: 50%;
+      width: 38px; height: 38px; border-radius: 50%;
       border: 1px solid var(--card-border);
       background: rgba(15, 23, 42, 0.85);
-      display: grid; place-items: center;
-      cursor: pointer; padding: 0;
+      display: grid; place-items: center; cursor: pointer; padding: 0;
     }
     .bal-pill {
       display: flex; align-items: center; gap: 6px;
-      padding: 8px 13px;
-      border-radius: 999px;
+      padding: 8px 13px; border-radius: 999px;
       background: linear-gradient(135deg, #2563eb, #1d4ed8);
       color: #fff; font-weight: 700; font-size: 14px;
       border: none; cursor: pointer;
@@ -102,31 +131,39 @@
       -webkit-backdrop-filter: blur(18px);
       margin-bottom: 12px;
     }
-    .card-hero {
-      background: var(--card-glow);
-      border: 1px solid rgba(59, 130, 246, 0.28);
-    }
-    .card-emerald {
-      background: var(--emerald-bg);
-      border: 1px solid var(--emerald-border);
-    }
+    .card-hero { background: var(--card-glow); border: 1px solid rgba(59, 130, 246, 0.28); }
+    .card-emerald { background: var(--emerald-bg); border: 1px solid var(--emerald-border); }
     .eyebrow {
-      font-size: 11px; font-weight: 700;
-      letter-spacing: 0.08em; text-transform: uppercase;
-      color: #93c5fd; margin-bottom: 6px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+      text-transform: uppercase; color: #93c5fd; margin-bottom: 6px;
     }
     .bal-big { font-size: 32px; font-weight: 800; letter-spacing: -0.02em; }
     .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .sec-title { font-size: 16px; font-weight: 700; margin: 16px 0 10px; }
     .muted { color: var(--muted); font-size: 13px; }
 
+    /* Wallet Copy Boxes */
+    .copy-box {
+      background: rgba(5, 8, 16, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 14px;
+      padding: 11px 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 12px;
+    }
+    .copy-val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px; color: #e2e8f0;
+      word-break: break-all; line-height: 1.35;
+    }
+
     /* Buttons */
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 8px;
       padding: 12px 16px; border-radius: 14px;
-      border: 1px solid transparent;
-      font-size: 14px; font-weight: 700;
-      cursor: pointer; transition: transform 0.12s ease, opacity 0.15s ease;
+      border: 1px solid transparent; font-size: 14px; font-weight: 700;
+      cursor: pointer; text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.15s ease;
     }
     .btn:active { transform: scale(0.97); }
     .btn-white { background: #fff; color: #0b1120; border-radius: 999px; padding: 10px 16px; }
@@ -135,17 +172,14 @@
       color: #fff; width: 100%;
       box-shadow: 0 8px 24px rgba(37, 99, 235, 0.3);
     }
-    .btn-ghost {
-      background: rgba(30, 41, 59, 0.75);
-      border-color: var(--card-border);
-      color: var(--text);
+    .btn-ton {
+      background: linear-gradient(135deg, #0098ea, #0284c7);
+      color: #fff; width: 100%;
+      box-shadow: 0 8px 24px rgba(0, 152, 234, 0.32);
     }
-    .btn-emerald {
-      background: rgba(16, 185, 129, 0.18);
-      border-color: rgba(16, 185, 129, 0.4);
-      color: #6ee7b7;
-    }
-    .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 11px; }
+    .btn-ghost { background: rgba(30, 41, 59, 0.75); border-color: var(--card-border); color: var(--text); }
+    .btn-emerald { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); color: #6ee7b7; }
+    .btn-sm { padding: 8px 12px; font-size: 12px; border-radius: 11px; flex-shrink: 0; }
 
     /* Grids */
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -153,17 +187,14 @@
     .quick-card {
       background: rgba(15, 23, 42, 0.85);
       border: 1px solid var(--card-border);
-      border-radius: 18px;
-      padding: 14px;
-      cursor: pointer;
+      border-radius: 18px; padding: 14px; cursor: pointer;
       display: flex; flex-direction: column; gap: 8px;
     }
     .icon-box {
       width: 38px; height: 38px; border-radius: 12px;
       background: rgba(37, 99, 235, 0.16);
       border: 1px solid rgba(59, 130, 246, 0.25);
-      display: grid; place-items: center;
-      color: #60a5fa;
+      display: grid; place-items: center; color: #60a5fa;
     }
     .quick-title { font-size: 14px; font-weight: 700; }
     .quick-sub { font-size: 12px; color: var(--muted); }
@@ -173,8 +204,7 @@
       display: grid; grid-template-columns: 1fr 1fr;
       background: rgba(15, 23, 42, 0.9);
       border: 1px solid var(--card-border);
-      border-radius: 14px; padding: 4px; gap: 4px;
-      margin-bottom: 12px;
+      border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 12px;
     }
     .seg-3 { grid-template-columns: repeat(3, 1fr); }
     .seg button {
@@ -183,106 +213,65 @@
       font-weight: 700; font-size: 13px; cursor: pointer;
       display: flex; align-items: center; justify-content: center; gap: 6px;
     }
-    .seg button.active {
-      background: linear-gradient(135deg, #2563eb, #1d4ed8);
-      color: #fff;
-    }
+    .seg button.active { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
 
-    .chips {
-      display: flex; gap: 8px; overflow-x: auto;
-      padding-bottom: 8px; margin-bottom: 10px;
-      scrollbar-width: none;
-    }
+    .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; scrollbar-width: none; }
     .chips::-webkit-scrollbar { display: none; }
     .chip {
-      white-space: nowrap;
-      padding: 7px 13px; border-radius: 999px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid var(--card-border);
-      color: var(--muted); font-size: 12px; font-weight: 600;
-      cursor: pointer;
+      white-space: nowrap; padding: 7px 13px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--card-border);
+      color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer;
     }
-    .chip.active {
-      background: rgba(37, 99, 235, 0.22);
-      border-color: #3b82f6; color: #fff;
-    }
+    .chip.active { background: rgba(37, 99, 235, 0.22); border-color: #3b82f6; color: #fff; }
 
     /* Rental Cards */
     .nft-card {
       background: rgba(15, 23, 42, 0.88);
       border: 1px solid var(--card-border);
-      border-radius: 18px;
-      overflow: hidden;
+      border-radius: 18px; overflow: hidden;
       display: flex; flex-direction: column;
     }
     .nft-media {
       aspect-ratio: 1 / 1;
       background: radial-gradient(circle at 50% 35%, #1e293b, #0b1120);
-      display: grid; place-items: center;
-      position: relative; overflow: hidden;
+      display: grid; place-items: center; position: relative; overflow: hidden;
     }
     .nft-media img { width: 100%; height: 100%; object-fit: cover; }
     .nft-body { padding: 11px; display: flex; flex-direction: column; gap: 6px; }
-    .nft-name {
-      font-size: 13px; font-weight: 700;
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
+    .nft-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .nft-price { font-size: 12px; color: #60a5fa; font-weight: 700; }
     .nft-sub { font-size: 11px; color: var(--muted); }
 
     /* Inputs & Plans */
     .input {
-      width: 100%; padding: 12px 14px;
-      border-radius: 14px;
-      background: rgba(5, 8, 16, 0.85);
-      border: 1px solid var(--card-border);
+      width: 100%; padding: 12px 14px; border-radius: 14px;
+      background: rgba(5, 8, 16, 0.85); border: 1px solid var(--card-border);
       color: #fff; font-size: 14px; outline: none;
     }
     .input:focus { border-color: #3b82f6; }
     .plan-row {
       display: flex; align-items: center; justify-content: space-between;
       padding: 14px; border-radius: 16px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid var(--card-border);
+      background: rgba(15, 23, 42, 0.85); border: 1px solid var(--card-border);
       margin-bottom: 8px; cursor: pointer;
     }
-    .plan-row.selected {
-      border-color: #3b82f6;
-      background: rgba(37, 99, 235, 0.16);
-    }
+    .plan-row.selected { border-color: #3b82f6; background: rgba(37, 99, 235, 0.16); }
 
     /* Notice / Warning Boxes */
-    .warn-box {
-      border-radius: 16px; padding: 13px; font-size: 12.5px; line-height: 1.45;
-      margin-bottom: 10px;
-    }
-    .warn-red {
-      background: rgba(239, 68, 68, 0.12);
-      border: 1px solid rgba(239, 68, 68, 0.35);
-      color: #fecaca;
-    }
-    .warn-amber {
-      background: rgba(245, 158, 11, 0.12);
-      border: 1px solid rgba(245, 158, 11, 0.35);
-      color: #fde68a;
-    }
-    .step-item {
-      display: flex; gap: 10px; align-items: flex-start;
-      margin-bottom: 9px; font-size: 13px; color: #cbd5e1;
-    }
+    .warn-box { border-radius: 16px; padding: 13px; font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; }
+    .warn-red { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fecaca; }
+    .warn-amber { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a; }
+    .step-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 9px; font-size: 13px; color: #cbd5e1; }
     .step-num {
       width: 22px; height: 22px; border-radius: 50%;
-      background: #2563eb; color: #fff;
-      font-size: 12px; font-weight: 800;
+      background: #2563eb; color: #fff; font-size: 12px; font-weight: 800;
       display: grid; place-items: center; flex-shrink: 0;
     }
 
     /* List Items */
     .list-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 12px 0;
-      border-bottom: 1px solid rgba(148, 163, 184, 0.1);
-      cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.1); cursor: pointer;
     }
     .list-row:last-child { border-bottom: none; }
 
@@ -293,15 +282,12 @@
       pointer-events: none; z-index: 50; padding: 0 12px;
     }
     .navbar {
-      pointer-events: auto;
-      width: 100%; max-width: 456px;
+      pointer-events: auto; width: 100%; max-width: 456px;
       display: grid; grid-template-columns: repeat(5, 1fr);
       background: rgba(15, 23, 42, 0.82);
       border: 1px solid rgba(255, 255, 255, 0.14);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
-      border-radius: 999px;
-      padding: 6px;
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border-radius: 999px; padding: 6px;
       box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
     }
     .nav-btn {
@@ -310,10 +296,7 @@
       padding: 7px 4px; border-radius: 999px;
       font-size: 10.5px; font-weight: 600; cursor: pointer;
     }
-    .nav-btn.active {
-      background: rgba(255, 255, 255, 0.12);
-      color: #fff;
-    }
+    .nav-btn.active { background: rgba(255, 255, 255, 0.12); color: #fff; }
 
     /* Views & Toast */
     .view { display: none; }
@@ -329,12 +312,28 @@
       display: none; max-width: 90vw; text-align: center;
       box-shadow: 0 10px 30px rgba(0,0,0,0.5);
     }
-    .spinner {
-      text-align: center; padding: 18px; color: var(--muted); font-size: 13px;
-    }
+    .spinner { text-align: center; padding: 18px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
+  <!-- LOADING SPLASH SCREEN -->
+  <div id="splash">
+    <div class="splash-brand">
+      <div class="splash-logo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      </div>
+      <span>Stars & Gifts</span>
+    </div>
+    <div class="splash-orb">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="1.8"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></svg>
+    </div>
+    <div class="splash-foot">
+      <div class="splash-user" id="splashUser">Loading Store...</div>
+      <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
+      <div class="prog-pct" id="progPct">0%</div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <div class="app">
@@ -471,26 +470,54 @@
       </div>
     </section>
 
-    <!-- WALLET VIEW (DEPOSIT ONLY) -->
+    <!-- WALLET VIEW (DEPOSIT ONLY — UPGRADED TONKEEPER) -->
     <section id="view-wallet" class="view">
       <div class="card card-hero">
-        <div class="eyebrow" data-i18n="balance_label">STORE BALANCE</div>
-        <div class="bal-big" id="walletBal">$0.00</div>
-        <div class="muted" style="margin-top:4px;">Deposit-only wallet • 2% Tonkeeper fee</div>
+        <div class="row-between">
+          <div>
+            <div class="eyebrow" data-i18n="balance_label">STORE BALANCE</div>
+            <div class="bal-big" id="walletBal">$0.00</div>
+          </div>
+          <div class="icon-box" style="width:46px;height:46px;border-radius:16px;">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#60a5fa" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4h-4z"/></svg>
+          </div>
+        </div>
+        <div class="muted" style="margin-top:6px;">Deposit-only wallet • Auto-credited in ~15 seconds</div>
       </div>
 
       <div class="card">
-        <div class="eyebrow">TONKEEPER DEPOSIT (TON / GRAM)</div>
-        <div class="muted" style="margin-bottom:6px;">Address</div>
-        <div class="row-between" style="margin-bottom:10px;">
-          <code id="depAddr" style="font-size:12px;word-break:break-all;color:#e2e8f0;">Loading...</code>
+        <div class="row-between" style="margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:10px;">
+            <div class="icon-box" style="background:rgba(0,152,234,0.18);border-color:rgba(0,152,234,0.35);color:#38bdf8;">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7.5l10 14.5L22 7.5 12 2zm0 2.6l6.7 3.7L12 18.2 5.3 8.3 12 4.6z"/></svg>
+            </div>
+            <div>
+              <div style="font-weight:700;font-size:15px;">Tonkeeper Deposit</div>
+              <div class="muted" style="font-size:12px;">TON &amp; GRAM accepted • 2% fee</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="eyebrow" style="margin-top:4px;">DEPOSIT ADDRESS</div>
+        <div class="copy-box">
+          <div class="copy-val" id="depAddr">Loading...</div>
           <button class="btn btn-ghost btn-sm" onclick="copyText('depAddr')">Copy</button>
         </div>
-        <div class="muted" style="margin-bottom:6px;">Memo (Required)</div>
-        <div class="row-between">
-          <code id="depMemo" style="font-size:14px;font-weight:700;color:#60a5fa;">DEP0</code>
+
+        <div class="eyebrow">COMMENT / MEMO (REQUIRED)</div>
+        <div class="copy-box">
+          <div class="copy-val" id="depMemo" style="color:#38bdf8;font-weight:800;font-size:15px;">DEP0</div>
           <button class="btn btn-ghost btn-sm" onclick="copyText('depMemo')">Copy</button>
         </div>
+
+        <a id="tonkeeperBtn" href="#" target="_blank" class="btn btn-ton">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7.5l10 14.5L22 7.5 12 2zm0 2.6l6.7 3.7L12 18.2 5.3 8.3 12 4.6z"/></svg>
+          Open in Tonkeeper
+        </a>
+      </div>
+
+      <div class="warn-box warn-amber">
+        Always include your exact <strong>Memo</strong> when sending TON or GRAM. Transfers without Memo cannot be auto-credited.
       </div>
     </section>
 
@@ -581,12 +608,30 @@
       </button>
     </nav>
   </div>
+
   <script>
     const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
     if (tg) {
       tg.ready();
       tg.expand();
       try { tg.setHeaderColor("#050810"); tg.setBackgroundColor("#050810"); } catch (_) {}
+      const tu = tg.initDataUnsafe && tg.initDataUnsafe.user;
+      if (tu && tu.first_name) document.getElementById("splashUser").textContent = tu.first_name;
+    }
+
+    // Smooth Splash Progress
+    let splashPct = 0;
+    const splashTimer = setInterval(() => {
+      splashPct = Math.min(splashPct + Math.floor(Math.random() * 18 + 10), 92);
+      document.getElementById("progFill").style.width = splashPct + "%";
+      document.getElementById("progPct").textContent = splashPct + "%";
+    }, 120);
+
+    function finishSplash() {
+      clearInterval(splashTimer);
+      document.getElementById("progFill").style.width = "100%";
+      document.getElementById("progPct").textContent = "100%";
+      setTimeout(() => document.getElementById("splash").classList.add("hide"), 220);
     }
 
     const INIT_DATA = tg ? tg.initData : "";
@@ -650,10 +695,17 @@
       });
     }
 
+    function formatTarget(t) {
+      if (!t) return "";
+      if (/^(EQ|UQ)[A-Za-z0-9_-]{30,}$/.test(t)) return `${t.slice(0, 6)}...${t.slice(-4)}`;
+      return t;
+    }
+
     function renderUser() {
       const u = state.user;
       const balStr = `$${Number(u.balance || 0).toFixed(2)}`;
       document.getElementById("userName").textContent = u.name || "User";
+      document.getElementById("splashUser").textContent = u.name || "User";
       document.getElementById("userHandle").textContent = u.username ? `@${u.username}` : `ID ${u.id}`;
       const av = document.getElementById("userAvatar");
       const tgPhoto = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.photo_url;
@@ -663,8 +715,14 @@
       document.getElementById("walletBal").textContent = balStr;
       document.getElementById("statBal").textContent = balStr;
       document.getElementById("statOrders").textContent = String(state.orders.length);
-      document.getElementById("depAddr").textContent = u.deposit_address || "Not set";
-      document.getElementById("depMemo").textContent = u.deposit_memo || `DEP${u.id}`;
+
+      const addr = u.deposit_address || "";
+      const memo = u.deposit_memo || `DEP${u.id}`;
+      document.getElementById("depAddr").textContent = addr || "Not set";
+      document.getElementById("depMemo").textContent = memo;
+      const tkBtn = document.getElementById("tonkeeperBtn");
+      tkBtn.href = addr ? `https://app.tonkeeper.com/transfer/${encodeURIComponent(addr)}?text=${encodeURIComponent(memo)}` : "#";
+
       const anonEl = document.getElementById("anonBadge");
       anonEl.textContent = u.anonymous ? "ON" : "OFF";
       anonEl.style.color = u.anonymous ? "#10b981" : "#94a3b8";
@@ -684,11 +742,13 @@
       }
       box.innerHTML = state.orders.slice(0, 6).map(o => `
         <div class="list-row" style="cursor:default;">
-          <div>
+          <div style="min-width:0;overflow:hidden;">
             <strong style="text-transform:capitalize;">${o.kind || "order"}</strong>
-            <div class="muted">${o.target || ""} • ${o.status || ""}</div>
+            <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${formatTarget(o.target)} • ${o.status || ""}
+            </div>
           </div>
-          <strong>$${Number(o.amount_usd || 0).toFixed(2)}</strong>
+          <strong style="flex-shrink:0;">$${Number(o.amount_usd || 0).toFixed(2)}</strong>
         </div>
       `).join("");
     }
@@ -722,10 +782,7 @@
       document.getElementById("recInput").value = `@${state.user.username}`;
       syncRecDisplay();
     }
-    function setStarsQty(q) {
-      document.getElementById("starsQty").value = q;
-      updateStarsPrice();
-    }
+    function setStarsQty(q) { document.getElementById("starsQty").value = q; updateStarsPrice(); }
     function updateStarsPrice() {
       const q = Math.max(50, parseInt(document.getElementById("starsQty").value || "50", 10));
       const cost = (q / 50) * (state.pricing.stars_per_50 || 0.81);
@@ -742,14 +799,8 @@
       if (qty < 50 || !username) return showToast("Enter valid Stars (min 50) and @username");
       showToast("Processing Stars order...");
       const res = await api("/api/order/stars", { method: "POST", body: JSON.stringify({ quantity: qty, username }) });
-      if (res.ok) {
-        state.user.balance = res.balance;
-        renderUser();
-        showToast("Stars order delivered!");
-        loadMe();
-      } else {
-        showToast(res.error || "Order failed");
-      }
+      if (res.ok) { state.user.balance = res.balance; renderUser(); showToast("Stars order delivered!"); loadMe(); }
+      else showToast(res.error || "Order failed");
     }
 
     async function submitPremOrder() {
@@ -757,14 +808,8 @@
       if (!username) return showToast("Enter recipient @username");
       showToast("Processing Premium order...");
       const res = await api("/api/order/premium", { method: "POST", body: JSON.stringify({ months: state.premMonths, username }) });
-      if (res.ok) {
-        state.user.balance = res.balance;
-        renderUser();
-        showToast("Premium order delivered!");
-        loadMe();
-      } else {
-        showToast(res.error || "Order failed");
-      }
+      if (res.ok) { state.user.balance = res.balance; renderUser(); showToast("Premium order delivered!"); loadMe(); }
+      else showToast(res.error || "Order failed");
     }
 
     // --- RENTALS (INFINITE SCROLL + REAL PHOTOS) ---
@@ -810,21 +855,14 @@
       state.rentalLoading = true;
       const grid = document.getElementById("rentalGrid");
       const sent = document.getElementById("scrollSentinel");
-      if (reset) {
-        grid.innerHTML = "";
-        state.rentalCursor = null;
-        state.rentalHasMore = true;
-      }
+      if (reset) { grid.innerHTML = ""; state.rentalCursor = null; state.rentalHasMore = true; }
       sent.textContent = "Loading...";
       const qs = new URLSearchParams({ category: state.rentalCat, limit: "12" });
       if (state.rentalCol) qs.set("collection", state.rentalCol);
       if (state.rentalCursor) qs.set("cursor", state.rentalCursor);
       const res = await api(`/api/listings?${qs.toString()}`);
       state.rentalLoading = false;
-      if (!res.ok) {
-        sent.textContent = res.error || "Failed to load";
-        return;
-      }
+      if (!res.ok) { sent.textContent = res.error || "Failed to load"; return; }
       const items = (res.data && res.data.items) || [];
       state.rentalCursor = (res.data && res.data.next_cursor) || null;
       state.rentalHasMore = Boolean(state.rentalCursor);
@@ -855,14 +893,8 @@
     async function rentItem(address, days) {
       showToast("Creating rental...");
       const res = await api("/api/order/rental", { method: "POST", body: JSON.stringify({ address, days }) });
-      if (res.ok) {
-        state.user.balance = res.balance;
-        renderUser();
-        showToast("Rental created!");
-        openMyRentals();
-      } else {
-        showToast(res.error || "Rental failed");
-      }
+      if (res.ok) { state.user.balance = res.balance; renderUser(); showToast("Rental created! Check bot DM."); openMyRentals(); }
+      else showToast(res.error || "Rental failed");
     }
 
     // --- MY RENTALS & TONCONNECT ---
@@ -872,10 +904,7 @@
       list.innerHTML = `<div class="spinner">Loading active rentals...</div>`;
       const res = await api("/api/my-rentals");
       const items = (res.ok && res.data && res.data.items) ? res.data.items : [];
-      if (!items.length) {
-        list.innerHTML = `<div class="card muted">No active rentals found.</div>`;
-        return;
-      }
+      if (!items.length) { list.innerHTML = `<div class="card muted">No active rentals found.</div>`; return; }
       list.innerHTML = items.map(it => `
         <div class="card">
           <div class="row-between" style="margin-bottom:10px;">
@@ -912,9 +941,7 @@
         showToast("Connected to Fragment!");
         document.getElementById("tcInput").value = "";
         document.getElementById("tcBox").style.display = "none";
-      } else {
-        showToast(res.error || "Connection failed");
-      }
+      } else showToast(res.error || "Connection failed");
     }
 
     // --- SETTINGS & UTILS ---
@@ -935,7 +962,6 @@
       navigator.clipboard.writeText(txt).then(() => showToast("Copied!"));
     }
 
-    // Infinite Scroll Observer
     const observer = new IntersectionObserver(entries => {
       if (entries[0].isIntersecting && document.getElementById("view-rentals").classList.contains("active")) {
         loadListings(false);
@@ -944,12 +970,16 @@
     observer.observe(document.getElementById("scrollSentinel"));
 
     async function loadMe() {
-      const res = await api("/api/me");
-      if (res.ok) {
-        state.user = res.user;
-        state.pricing = res.pricing || state.pricing;
-        state.orders = res.orders || [];
-        renderUser();
+      try {
+        const res = await api("/api/me");
+        if (res.ok) {
+          state.user = res.user;
+          state.pricing = res.pricing || state.pricing;
+          state.orders = res.orders || [];
+          renderUser();
+        }
+      } finally {
+        finishSplash();
       }
     }
 
@@ -957,9 +987,3 @@
   </script>
 </body>
 </html>
-
-
-
-
-
-
