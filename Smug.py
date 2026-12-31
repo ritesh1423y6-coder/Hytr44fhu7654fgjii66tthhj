@@ -2160,19 +2160,25 @@ async def cb_handler(client, cb: CallbackQuery):
             return await edit_ui(chat_id, msg_id, f"{pe('warn')} Listing expired.", back_kb(u, "menu_rentals:home"))
         item = items[idx]
         addr = item["address"]
-        days = max(int(item.get("min_days") or 2), 2)
-        q_res = await get_rental_quote_api(addr, days, kind="rent")
-        if not q_res.get("ok"):
-            return await edit_ui(chat_id, msg_id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
-        quote = (q_res.get("data") or {}).get("quote") or {}
-        provider_cost = float(quote.get("total_usd") or 0.0)
-        cost = apply_rental_markup(provider_cost)
-        pending_orders[uid] = {
-            "type": "rental", "address": addr, "name": quote.get("name") or item.get("name") or addr[:12],
-            "days": days, "cost": cost, "provider_cost": provider_cost, "chat_id": chat_id, "msg_id": msg_id, "processing": False,
+        name = str(item.get("name") or addr[:12])
+        min_d = max(int(item.get("min_days") or 1), 1)
+        max_d = max(int(item.get("max_days") or 30), min_d)
+        user_states[uid] = {
+            "step": "RENT_DAYS",
+            "address": addr,
+            "name": name,
+            "min_days": min_d,
+            "max_days": max_d,
         }
         save_user_session_bg(uid)
-        return await render_order_summary(uid, chat_id, msg_id)
+        prompt = (
+            f"{pe('clock')} <b>{html.escape(name)}</b>\n\n"
+            f"Сколько дней арендовать? Введите число (<code>{min_d}</code>–<code>{max_d}</code>):"
+            if u.get("lang") == "ru"
+            else f"{pe('clock')} <b>{html.escape(name)}</b>\n\n"
+                 f"How many days do you want to rent? Enter a number (<code>{min_d}</code>–<code>{max_d}</code>):"
+        )
+        return await edit_ui(chat_id, msg_id, prompt, back_kb(u, "menu_rentals:home"))
 
     if data == "my_rentals":
         return await _show_my_rentals(chat_id, msg_id, u, state="active")
@@ -2387,6 +2393,44 @@ async def text_handler(client, message: Message):
             return
         await send_ui(message.chat.id, t_u(u, "tonconnect_fail", err=html.escape(str(res.get("error") or "Request failed"))), cancel_tc_kb(u))
         return
+
+    if step == "RENT_DAYS":
+        min_d = int(st.get("min_days", 1))
+        max_d = int(st.get("max_days", 30))
+        if not txt.isdigit() or not (min_d <= int(txt) <= max_d):
+            err_txt = (
+                f"{pe('warn')} Введите число от <code>{min_d}</code> до <code>{max_d}</code>:"
+                if u.get("lang") == "ru"
+                else f"{pe('warn')} Enter a valid number of days between <code>{min_d}</code> and <code>{max_d}</code>:"
+            )
+            return await send_ui(message.chat.id, err_txt, back_kb(u, "menu_rentals:home"))
+        days = int(txt)
+        addr = st["address"]
+        name = st["name"]
+        user_states.pop(uid, None)
+        save_user_session_bg(uid)
+        q_res = await get_rental_quote_api(addr, days, kind="rent")
+        if not q_res.get("ok"):
+            return await send_ui(message.chat.id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
+        quote = (q_res.get("data") or {}).get("quote") or {}
+        raw_usd = quote.get("total_usd") or quote.get("price_usd")
+        if raw_usd is None and quote.get("total_ton") is not None:
+            raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
+        provider_cost = float(raw_usd or 0.0)
+        cost = apply_rental_markup(provider_cost)
+        pending_orders[uid] = {
+            "type": "rental",
+            "address": addr,
+            "name": quote.get("name") or name,
+            "days": days,
+            "cost": cost,
+            "provider_cost": provider_cost,
+            "chat_id": message.chat.id,
+            "msg_id": None,
+            "processing": False,
+        }
+        save_user_session_bg(uid)
+        return await render_order_summary(uid, message.chat.id)
 
     if step == "STARS_QTY":
         if not txt.isdigit() or not (50 <= int(txt) <= 1000000):
