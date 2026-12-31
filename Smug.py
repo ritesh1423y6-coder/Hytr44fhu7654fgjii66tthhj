@@ -142,7 +142,7 @@ EMOJI_IDS = {
     "clock": "5902050947567194830",
     "block": "5292032112541574459",
     "info": "6028435952299413210",
-    "wave": "",  # <-- Yahan apni ✋ premium emoji ID daal dena
+    "wave": "5990320664463019629",  # <-- Yahan apni ✋ premium emoji ID daal dena
 }
 
 FALLBACKS = {
@@ -1065,8 +1065,8 @@ async def deduct_balance_async(uid: int, amount: float) -> bool:
     return ok
 
 
-def t_u(u_doc: dict, key: str, **kwargs) -> str:
-    raw = TEXTS.get(u_doc.get("lang", "en"), TEXTS["en"]).get(key, key)
+def t_u(u_doc: dict, _key: str, **kwargs) -> str:
+    raw = TEXTS.get(u_doc.get("lang", "en"), TEXTS["en"]).get(_key, _key)
     fmt_args = {k: pe(k) for k in EMOJI_IDS}
     fmt_args.update(kwargs)
     return raw.format(**fmt_args)
