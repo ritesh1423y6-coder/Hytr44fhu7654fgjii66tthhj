@@ -43,38 +43,86 @@
       pointer-events: none; z-index: 1;
     }
 
-    /* Winter Splash Screen */
+    /* Upgraded Winter Aurora Splash Screen */
     #splash {
       position: fixed; inset: 0; z-index: 999;
-      background: radial-gradient(110% 70% at 50% 15%, #163a6b 0%, #061326 60%, #030916 100%);
+      background: radial-gradient(120% 75% at 50% 10%, #163d73 0%, #07162e 52%, #020814 100%);
       display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      padding: 72px 24px 56px;
-      transition: opacity 0.35s ease, visibility 0.35s ease;
+      padding: 68px 24px 52px;
+      overflow: hidden;
+      transition: opacity 0.4s ease, visibility 0.4s ease;
+    }
+    #splash::before {
+      content: "";
+      position: absolute; top: -18%; left: -20%; width: 140%; height: 55%;
+      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.1) 45%, transparent 72%);
+      filter: blur(36px);
+      animation: auroraDrift 6s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    @keyframes auroraDrift {
+      0% { transform: translateX(-6%) rotate(-3deg); opacity: 0.75; }
+      100% { transform: translateX(6%) rotate(3deg); opacity: 1; }
     }
     #splash.hide { opacity: 0; visibility: hidden; pointer-events: none; }
-    .splash-brand { display: flex; align-items: center; gap: 10px; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }
+    .splash-top { position: relative; z-index: 2; text-align: center; }
+    .splash-brand {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-size: 24px; font-weight: 900; letter-spacing: -0.02em;
+    }
     .splash-logo {
       width: 44px; height: 44px; border-radius: 15px;
       background: linear-gradient(135deg, #38bdf8, #1d4ed8);
       display: grid; place-items: center;
-      box-shadow: 0 0 30px rgba(56, 189, 248, 0.55);
+      box-shadow: 0 0 30px rgba(56, 189, 248, 0.6);
     }
+    .splash-tag {
+      margin-top: 8px; display: inline-block; padding: 4px 12px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(186, 230, 253, 0.25);
+      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #bae6fd;
+    }
+    .splash-center { position: relative; z-index: 2; width: 174px; height: 174px; display: grid; place-items: center; }
+    .splash-ring {
+      position: absolute; inset: 0; border-radius: 50%;
+      border: 1.5px dashed rgba(125, 211, 252, 0.35);
+      animation: spinSlow 14s linear infinite;
+    }
+    .splash-ring-2 {
+      position: absolute; inset: 12px; border-radius: 50%;
+      border: 2px solid transparent;
+      border-top-color: #38bdf8; border-right-color: rgba(196, 248, 42, 0.6);
+      animation: spinSlow 3.5s linear infinite reverse;
+    }
+    @keyframes spinSlow { to { transform: rotate(360deg); } }
     .splash-orb {
-      width: 142px; height: 142px; border-radius: 38px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.25), rgba(14, 165, 233, 0.1));
-      border: 1px solid rgba(186, 230, 253, 0.4);
+      width: 124px; height: 124px; border-radius: 34px;
+      background: linear-gradient(145deg, rgba(56, 189, 248, 0.26), rgba(13, 27, 50, 0.72));
+      border: 1px solid rgba(186, 230, 253, 0.42);
+      backdrop-filter: blur(14px);
       display: grid; place-items: center;
-      box-shadow: 0 0 65px rgba(56, 189, 248, 0.35), inset 0 0 25px rgba(255, 255, 255, 0.12);
-      animation: pulseOrb 2s ease-in-out infinite;
+      box-shadow: 0 0 55px rgba(56, 189, 248, 0.38), inset 0 0 22px rgba(255, 255, 255, 0.14);
+      animation: pulseOrb 2.2s ease-in-out infinite;
     }
     @keyframes pulseOrb {
       0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.05); }
+      50% { transform: scale(1.06); }
     }
-    .splash-foot { width: 100%; max-width: 260px; text-align: center; }
+    .splash-foot { position: relative; z-index: 2; width: 100%; max-width: 270px; text-align: center; }
     .splash-user { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: #e0f2fe; }
-    .prog-track { width: 100%; height: 7px; border-radius: 999px; background: rgba(186, 230, 253, 0.16); overflow: hidden; }
-    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #c4f82a); border-radius: 999px; transition: width 0.18s ease; }
+    .prog-track {
+      width: 100%; height: 8px; border-radius: 999px;
+      background: rgba(186, 230, 253, 0.14); overflow: hidden;
+      border: 1px solid rgba(186, 230, 253, 0.12);
+    }
+    .prog-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #0ea5e9, #38bdf8, #c4f82a);
+      background-size: 200% 100%;
+      border-radius: 999px;
+      transition: width 0.18s ease;
+      animation: shimmerBar 1.6s linear infinite;
+    }
+    @keyframes shimmerBar { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
     .prog-pct { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
 
     .app { position: relative; z-index: 2; max-width: 480px; margin: 0 auto; padding: 14px 14px 108px; }
@@ -119,14 +167,6 @@
     .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .sec-title { font-size: 16px; font-weight: 800; margin: 16px 0 10px; }
     .muted { color: var(--muted); font-size: 13px; }
-
-    /* Copy Boxes */
-    .copy-box {
-      background: rgba(3, 9, 22, 0.72); border: 1px solid rgba(186, 230, 253, 0.16);
-      border-radius: 14px; padding: 11px 12px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px;
-    }
-    .copy-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; color: #e0f2fe; word-break: break-all; line-height: 1.35; }
 
     /* Buttons */
     .btn {
@@ -196,7 +236,7 @@
     .nft-price { font-size: 12.5px; color: #7dd3fc; font-weight: 800; }
     .nft-sub { font-size: 11px; color: var(--muted); }
 
-    /* Detail Page (Screenshot Style) */
+    /* Detail Page */
     .detail-hero {
       width: 100%; aspect-ratio: 1 / 1; border-radius: 22px; overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #1b3d6e, #061224);
@@ -239,6 +279,65 @@
       width: 44px; height: 38px; font-size: 20px; font-weight: 700; cursor: pointer;
     }
     .stepper button:first-child { border-right: 1px solid var(--card-border); }
+
+    /* Deposit Screen */
+    .dep-amt-wrap { text-align: center; padding: 18px 0 10px; }
+    .dep-amt-row { display: inline-flex; align-items: baseline; justify-content: center; gap: 2px; }
+    .dep-dollar { font-size: 42px; font-weight: 800; color: #f0f9ff; }
+    .dep-amt-input {
+      background: transparent; border: none; outline: none; color: #fff;
+      font-size: 48px; font-weight: 800; width: 150px; text-align: left;
+      caret-color: #38bdf8;
+    }
+    .dep-err { font-size: 12.5px; color: #f87171; min-height: 18px; margin-top: 6px; font-weight: 600; }
+    .pay-opt {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 4px; border-bottom: 1px solid rgba(186, 230, 253, 0.1); cursor: pointer;
+    }
+    .pay-opt:last-child { border-bottom: none; }
+    .radio-dot {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid rgba(148, 179, 209, 0.45);
+      display: grid; place-items: center; flex-shrink: 0;
+    }
+    .pay-opt.active .radio-dot { background: #0ea5e9; border-color: #0ea5e9; }
+    .pay-opt.active .radio-dot::after { content: "✓"; color: #030916; font-size: 13px; font-weight: 900; }
+
+    /* Login Key Box */
+    .key-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    .key-pill {
+      flex: 1; background: rgba(3, 9, 22, 0.78); border: 1px solid var(--card-border);
+      border-radius: 14px; padding: 13px 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 14px; letter-spacing: 0.08em; color: #e0f2fe;
+    }
+    .key-copy-btn {
+      width: 48px; height: 48px; border-radius: 14px;
+      background: rgba(18, 38, 68, 0.85); border: 1px solid var(--card-border);
+      color: #f0f9ff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
+    }
+
+    /* Waiting for Payment Bottom Sheet */
+    .sheet-bg {
+      position: fixed; inset: 0; background: rgba(2, 6, 16, 0.72);
+      backdrop-filter: blur(6px); z-index: 200;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .sheet-bg.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 480px;
+      background: #0d1626; border-top: 1px solid rgba(186, 230, 253, 0.18);
+      border-radius: 26px 26px 0 0; padding: 14px 18px 28px;
+      text-align: center; animation: slideUp 0.2s ease;
+    }
+    @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+    .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(148, 179, 209, 0.35); margin: 0 auto 14px; }
+    .ring-spin {
+      width: 54px; height: 54px; border-radius: 50%; margin: 18px auto 14px;
+      border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
 
     /* Inputs & Plans */
     .input {
@@ -299,7 +398,7 @@
       position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
       background: rgba(10, 22, 42, 0.96); border: 1px solid rgba(56, 189, 248, 0.45);
       color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      z-index: 100; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+      z-index: 250; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
     }
     .spinner { text-align: center; padding: 18px; color: var(--muted); font-size: 13px; }
   </style>
@@ -307,16 +406,23 @@
 <body>
   <canvas id="snowCanvas"></canvas>
 
-  <!-- WINTER LOADING SPLASH SCREEN -->
+  <!-- UPGRADED WINTER LOADING SPLASH SCREEN -->
   <div id="splash">
-    <div class="splash-brand">
-      <div class="splash-logo">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/></svg>
+    <div class="splash-top">
+      <div class="splash-brand">
+        <div class="splash-logo">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/></svg>
+        </div>
+        <span>Smug Market</span>
       </div>
-      <span>Smug Market</span>
+      <div><span class="splash-tag">Winter Edition</span></div>
     </div>
-    <div class="splash-orb">
-      <svg width="68" height="68" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="1.6"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/><circle cx="12" cy="12" r="3" fill="#38bdf8"/></svg>
+    <div class="splash-center">
+      <div class="splash-ring"></div>
+      <div class="splash-ring-2"></div>
+      <div class="splash-orb">
+        <svg width="62" height="62" viewBox="0 0 24 24" fill="none" stroke="#bae6fd" stroke-width="1.6"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/><circle cx="12" cy="12" r="3" fill="#38bdf8"/></svg>
+      </div>
     </div>
     <div class="splash-foot">
       <div class="splash-user" id="splashUser">Smug Market</div>
@@ -403,7 +509,7 @@
       <div id="scrollSentinel" class="spinner" data-i18n="loading">Loading...</div>
     </section>
 
-    <!-- RENTAL DETAIL VIEW (SCREENSHOT STYLE) -->
+    <!-- RENTAL DETAIL VIEW -->
     <section id="view-detail" class="view">
       <div class="row-between" style="margin-bottom:12px;">
         <button class="btn btn-ghost btn-sm" onclick="switchTab('rentals')" data-i18n="back_btn">← Back</button>
@@ -522,89 +628,103 @@
       </div>
     </section>
 
-    <!-- WALLET VIEW (DEPOSIT ONLY — 5% FEE) -->
+    <!-- WALLET / DEPOSIT VIEW (ONLY XROCKET & TONKEEPER, MIN $0.50) -->
     <section id="view-wallet" class="view">
-      <div class="card card-hero">
-        <div class="row-between">
+      <div class="row-between" style="margin-bottom:8px;">
+        <strong style="font-size:22px;" data-i18n="deposit">Deposit</strong>
+        <span class="bal-pill" style="pointer-events:none;" id="walletBal">$0.00</span>
+      </div>
+
+      <div class="dep-amt-wrap">
+        <div class="dep-amt-row">
+          <span class="dep-dollar">$</span>
+          <input id="depAmtInput" class="dep-amt-input" type="number" step="0.1" min="0.5" max="5000" value="5" oninput="onDepAmtInput()" />
+        </div>
+        <div class="muted" style="font-size:12.5px;" data-i18n="type_amt_here">Type amount here</div>
+        <div class="dep-err" id="depErr"></div>
+      </div>
+
+      <div class="muted" style="font-weight:700;margin:8px 0 8px 4px;" data-i18n="pay_with">Pay with</div>
+      <div class="card" style="padding:4px 16px;">
+        <div class="pay-opt active" id="pay-xrocket" onclick="selectPayMethod('xrocket')">
           <div>
-            <div class="eyebrow" data-i18n="balance_label">STORE BALANCE</div>
-            <div class="bal-big" id="walletBal">$0.00</div>
+            <strong style="font-size:15px;">@xRocket</strong>
+            <div class="muted" style="font-size:12px;" data-i18n="pay_xr_sub">Pay with @xRocket • 5% fee</div>
           </div>
-          <div class="icon-box" style="width:46px;height:46px;border-radius:16px;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0 0 4h4v-4h-4z"/></svg>
-          </div>
+          <div class="radio-dot"></div>
         </div>
-        <div class="muted" style="margin-top:6px;" data-i18n="wallet_sub">Deposit-only wallet • Auto-credited in ~15 seconds</div>
+        <div class="pay-opt" id="pay-tonkeeper" onclick="selectPayMethod('tonkeeper')">
+          <div>
+            <strong style="font-size:15px;">Tonkeeper</strong>
+            <div class="muted" style="font-size:12px;" data-i18n="pay_tk_sub">Auto-filled amount &amp; memo • 5% fee</div>
+          </div>
+          <div class="radio-dot"></div>
+        </div>
       </div>
 
-      <div class="card">
-        <div class="row-between" style="margin-bottom:12px;">
-          <div style="display:flex;align-items:center;gap:10px;">
-            <div class="icon-box" style="background:rgba(0,152,234,0.18);border-color:rgba(0,152,234,0.35);color:#38bdf8;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7.5l10 14.5L22 7.5 12 2zm0 2.6l6.7 3.7L12 18.2 5.3 8.3 12 4.6z"/></svg>
-            </div>
-            <div>
-              <div style="font-weight:700;font-size:15px;" data-i18n="tk_title">Tonkeeper Deposit</div>
-              <div class="muted" style="font-size:12px;" data-i18n="tk_sub">TON &amp; GRAM accepted • 5% fee</div>
-            </div>
-          </div>
-        </div>
-
-        <div class="eyebrow" style="margin-top:4px;" data-i18n="dep_addr_lbl">DEPOSIT ADDRESS</div>
-        <div class="copy-box">
-          <div class="copy-val" id="depAddr">Loading...</div>
-          <button class="btn btn-ghost btn-sm" onclick="copyText('depAddr')" data-i18n="copy">Copy</button>
-        </div>
-
-        <div class="eyebrow" data-i18n="dep_memo_lbl">COMMENT / MEMO (REQUIRED)</div>
-        <div class="copy-box">
-          <div class="copy-val" id="depMemo" style="color:#38bdf8;font-weight:800;font-size:15px;">DEP0</div>
-          <button class="btn btn-ghost btn-sm" onclick="copyText('depMemo')" data-i18n="copy">Copy</button>
-        </div>
-
-        <a id="tonkeeperBtn" href="#" target="_blank" class="btn btn-ton">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L2 7.5l10 14.5L22 7.5 12 2zm0 2.6l6.7 3.7L12 18.2 5.3 8.3 12 4.6z"/></svg>
-          <span data-i18n="open_tk">Open in Tonkeeper</span>
-        </a>
-      </div>
-
-      <div class="warn-box warn-amber" data-i18n="memo_warn">
-        Always include your exact Memo when sending TON or GRAM. Transfers without Memo cannot be auto-credited.
-      </div>
+      <button class="btn btn-ton" id="depGoBtn" style="padding:15px;border-radius:16px;font-size:15px;" onclick="startDeposit()">
+        Deposit $5.00 with @xRocket
+      </button>
     </section>
 
-    <!-- PROFILE VIEW -->
+    <!-- PROFILE / SETTINGS VIEW -->
     <section id="view-profile" class="view">
-      <div class="grid-3" style="margin-bottom:12px;">
-        <div class="card" style="padding:12px;margin:0;text-align:center;">
-          <strong id="statBal" style="font-size:16px;">$0.00</strong>
-          <div class="muted" style="font-size:11px;" data-i18n="stat_bal">Balance</div>
-        </div>
-        <div class="card" style="padding:12px;margin:0;text-align:center;">
-          <strong id="statOrders" style="font-size:16px;">0</strong>
-          <div class="muted" style="font-size:11px;" data-i18n="stat_orders">Orders</div>
-        </div>
-        <div class="card" style="padding:12px;margin:0;text-align:center;">
-          <strong id="statLang" style="font-size:16px;">EN</strong>
-          <div class="muted" style="font-size:11px;" data-i18n="stat_lang">Language</div>
+      <div class="sec-title" style="margin-top:0;font-size:22px;" data-i18n="settings_title">Settings</div>
+
+      <div class="card">
+        <div class="row-between">
+          <div class="user-chip">
+            <div class="avatar" id="profAvatar" style="width:48px;height:48px;font-size:18px;">U</div>
+            <div class="u-meta">
+              <div class="u-name" id="profName">User</div>
+              <div class="u-handle" id="profMeta">@user · ID 0</div>
+            </div>
+          </div>
+          <div style="text-align:right;flex-shrink:0;">
+            <div class="muted" style="font-size:11.5px;" data-i18n="stat_bal">Balance</div>
+            <strong id="statBal" style="font-size:17px;">$0.00</strong>
+          </div>
         </div>
       </div>
 
+      <button class="btn btn-ton" style="padding:14px;border-radius:16px;margin-bottom:16px;" onclick="switchTab('wallet')" data-i18n="deposit">Deposit</button>
+
+      <div class="sec-title" style="margin-top:4px;" data-i18n="login_key_title">Login key</div>
       <div class="card">
+        <div class="muted" style="font-size:12.5px;line-height:1.4;" data-i18n="login_key_desc">
+          If you lose this Telegram account, this key moves your balance and rentals to a new one. Keep it private.
+        </div>
+        <div class="key-row">
+          <div class="key-pill" id="loginKeyMasked">•••• •••• •••• ••••</div>
+          <button class="key-copy-btn" onclick="copyLoginKey()" title="Copy">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="muted" style="font-weight:700;margin:14px 0 8px 4px;" data-i18n="account_lbl">Account</div>
+      <div class="card" style="padding:4px 16px;">
+        <div class="list-row" onclick="document.getElementById('langToggle').click()">
+          <strong data-i18n="stat_lang">Language</strong>
+          <span class="muted"><span id="statLang">English</span> ›</span>
+        </div>
         <div class="list-row" onclick="openMyRentals()">
-          <div>
-            <strong data-i18n="my_rentals">My Rentals</strong>
-            <div class="muted" data-i18n="prof_rentals_sub">Active gifts, extend &amp; Fragment</div>
-          </div>
+          <strong data-i18n="my_rentals">My Rentals</strong>
           <span class="muted">›</span>
         </div>
         <div class="list-row" onclick="toggleAnon()">
-          <div>
-            <strong data-i18n="anon_mode">Anonymous Mode</strong>
-            <div class="muted" data-i18n="anon_sub">Hide name in logs &amp; leaderboards</div>
-          </div>
-          <strong id="anonBadge" style="color:#94a3b8;">OFF</strong>
+          <strong data-i18n="anon_mode">Anonymous Mode</strong>
+          <strong id="anonBadge" style="color:#94b3d1;">OFF</strong>
         </div>
+        <div class="list-row" onclick="promptTransferKey()">
+          <strong data-i18n="use_other_key">Use another login key</strong>
+          <span class="muted">›</span>
+        </div>
+      </div>
+
+      <div class="row-between" style="padding:6px 4px;">
+        <span class="muted" style="font-weight:700;" data-i18n="deposits_lbl">Deposits</span>
+        <strong id="depCountVal">0</strong>
       </div>
     </section>
 
@@ -639,6 +759,26 @@
         <div class="step-item" style="margin-bottom:0;"><div class="step-num">6</div><div data-i18n="step6">Go to My Assets on Fragment and click Display on Telegram.</div></div>
       </div>
     </section>
+  </div>
+
+  <!-- WAITING FOR PAYMENT SHEET -->
+  <div id="waitSheet" class="sheet-bg">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="row-between">
+        <strong style="font-size:17px;" data-i18n="wait_title">Waiting for payment</strong>
+        <button class="btn btn-ghost btn-sm" onclick="closeWaitSheet()">✕</button>
+      </div>
+      <div class="ring-spin"></div>
+      <div style="font-size:26px;font-weight:800;margin-bottom:8px;" id="waitAmt">$0.00</div>
+      <div class="muted" style="font-size:13px;line-height:1.45;margin-bottom:18px;" data-i18n="wait_desc">
+        Finish paying in the window that opened. This updates on its own.
+      </div>
+      <div class="grid-2">
+        <button class="btn btn-ghost" onclick="reopenPayUrl()" data-i18n="open_again">Open again</button>
+        <button class="btn btn-ghost" onclick="closeWaitSheet()" data-i18n="close_btn">Close</button>
+      </div>
+    </div>
   </div>
 
   <!-- FLOATING GLASSMORPHIC BOTTOM NAVBAR -->
@@ -677,8 +817,8 @@
         w = c.width = window.innerWidth;
         h = c.height = window.innerHeight;
         if (!flakes.length) {
-          for (let i = 0; i < 42; i++) {
-            flakes.push({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.2 + 0.8, s: Math.random() * 0.7 + 0.35, d: Math.random() * 0.6 - 0.3 });
+          for (let i = 0; i < 46; i++) {
+            flakes.push({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.3 + 0.8, s: Math.random() * 0.75 + 0.35, d: Math.random() * 0.6 - 0.3 });
           }
         }
       }
@@ -723,12 +863,12 @@
       clearInterval(splashTimer);
       document.getElementById("progFill").style.width = "100%";
       document.getElementById("progPct").textContent = "100%";
-      setTimeout(() => document.getElementById("splash").classList.add("hide"), 220);
+      setTimeout(() => document.getElementById("splash").classList.add("hide"), 240);
     }
 
     const INIT_DATA = tg ? tg.initData : "";
     let state = {
-      user: { id: 0, name: "User", username: "", balance: 0, lang: "en", anonymous: false, deposit_address: "", deposit_memo: "DEP0" },
+      user: { id: 0, name: "User", username: "", balance: 0, lang: "en", anonymous: false, login_key: "", deposits_count: 0, deposit_address: "", deposit_memo: "DEP0", ton_usd_rate: 3.5 },
       pricing: { stars_per_50: 0.81, premium: { 3: 12.54, 6: 16.72, 12: 30.31 } },
       orders: [],
       premMonths: 3,
@@ -762,14 +902,16 @@
         total: "Total", buy_now: "Buy Stars", buy_premium: "Buy Premium",
         m3: "3 Months", m6: "6 Months", m12: "12 Months",
         frag_delay_note: "Delivery can sometimes be delayed by Fragment. Please wait 5 to 10 minutes if needed.",
-        wallet_sub: "Deposit-only wallet • Auto-credited in ~15 seconds",
-        tk_title: "Tonkeeper Deposit", tk_sub: "TON & GRAM accepted • 5% fee",
-        dep_addr_lbl: "DEPOSIT ADDRESS", dep_memo_lbl: "COMMENT / MEMO (REQUIRED)",
-        copy: "Copy", copied: "Copied!", open_tk: "Open in Tonkeeper",
-        memo_warn: "Always include your exact Memo when sending TON or GRAM. Transfers without Memo cannot be auto-credited.",
+        type_amt_here: "Type amount here", pay_with: "Pay with",
+        pay_xr_sub: "Pay with @xRocket • 5% fee", pay_tk_sub: "Auto-filled amount & memo • 5% fee",
+        wait_title: "Waiting for payment", wait_desc: "Finish paying in the window that opened. This updates on its own.",
+        open_again: "Open again", close_btn: "Close",
+        settings_title: "Settings", login_key_title: "Login key",
+        login_key_desc: "If you lose this Telegram account, this key moves your balance and rentals to a new one. Keep it private.",
+        account_lbl: "Account", use_other_key: "Use another login key", deposits_lbl: "Deposits",
+        copy: "Copy", copied: "Copied!",
         stat_bal: "Balance", stat_orders: "Orders", stat_lang: "Language",
-        prof_rentals_sub: "Active gifts, extend & Fragment", anon_mode: "Anonymous Mode", anon_sub: "Hide name in logs & leaderboards",
-        on: "ON", off: "OFF",
+        anon_mode: "Anonymous Mode", on: "ON", off: "OFF",
         back_btn: "← Back", assign_title: "ASSIGN TO FRAGMENT — RENTAL", connect_frag: "Connect to Fragment",
         extend_btn: "+ Extend (2d)", assign_btn: "Assign to Fragment", no_active_rentals: "No active rentals found.",
         guide_title: "How to display rented NFT gift in Telegram?",
@@ -807,14 +949,16 @@
         total: "Итого", buy_now: "Купить Звёзды", buy_premium: "Купить Премиум",
         m3: "3 месяца", m6: "6 месяцев", m12: "12 месяцев",
         frag_delay_note: "Доставка со стороны Fragment может задерживаться. Подождите 5–10 минут.",
-        wallet_sub: "Только пополнение • Автозачисление за ~15 сек",
-        tk_title: "Пополнение Tonkeeper", tk_sub: "Принимаем TON и GRAM • комиссия 5%",
-        dep_addr_lbl: "АДРЕС ДЛЯ ПОПОЛНЕНИЯ", dep_memo_lbl: "КОММЕНТАРИЙ / MEMO (ОБЯЗАТЕЛЬНО)",
-        copy: "Копир.", copied: "Скопировано!", open_tk: "Открыть в Tonkeeper",
-        memo_warn: "Обязательно укажите ваш точный Memo при переводе TON или GRAM. Без Memo зачисление не сработает.",
+        type_amt_here: "Введите сумму здесь", pay_with: "Способ оплаты",
+        pay_xr_sub: "Оплата через @xRocket • комиссия 5%", pay_tk_sub: "Автозаполнение суммы и memo • комиссия 5%",
+        wait_title: "Ожидание оплаты", wait_desc: "Завершите оплату в открывшемся окне. Баланс обновится автоматически.",
+        open_again: "Открыть снова", close_btn: "Закрыть",
+        settings_title: "Настройки", login_key_title: "Ключ входа",
+        login_key_desc: "Если вы потеряете аккаунт Telegram, этот ключ перенесёт ваш баланс и аренды на новый. Храните в секрете.",
+        account_lbl: "Аккаунт", use_other_key: "Использовать другой ключ", deposits_lbl: "Депозиты",
+        copy: "Копир.", copied: "Скопировано!",
         stat_bal: "Баланс", stat_orders: "Заказы", stat_lang: "Язык",
-        prof_rentals_sub: "Активные подарки, продление и Fragment", anon_mode: "Анонимный режим", anon_sub: "Скрыть имя в логах и топах",
-        on: "ВКЛ", off: "ВЫКЛ",
+        anon_mode: "Анонимный режим", on: "ВКЛ", off: "ВЫКЛ",
         back_btn: "← Назад", assign_title: "ПРИВЯЗКА К FRAGMENT — АРЕНДА", connect_frag: "Подключить к Fragment",
         extend_btn: "+ Продлить (2д)", assign_btn: "В Fragment", no_active_rentals: "Активных аренд нет.",
         guide_title: "Как отобразить арендованный NFT-подарок в Telegram?",
@@ -865,7 +1009,7 @@
       const lang = state.user.lang === "ru" ? "ru" : "en";
       document.documentElement.lang = lang;
       document.getElementById("langToggle").innerHTML = FLAG_SVG[lang];
-      document.getElementById("statLang").textContent = lang.toUpperCase();
+      document.getElementById("statLang").textContent = lang === "ru" ? "Русский" : "English";
       document.querySelectorAll("[data-i18n]").forEach(el => {
         const k = el.getAttribute("data-i18n");
         if (I18N[lang][k]) el.textContent = I18N[lang][k];
@@ -874,6 +1018,7 @@
       if (allChip && !allChip.getAttribute("data-col")) allChip.textContent = tr("all_gifts");
       const anonEl = document.getElementById("anonBadge");
       anonEl.textContent = state.user.anonymous ? tr("on") : tr("off");
+      onDepAmtInput();
       renderHomeOrders();
       if (state.detailItem) renderDetailView();
     }
@@ -892,19 +1037,18 @@
       const av = document.getElementById("userAvatar");
       const tgPhoto = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.photo_url;
       av.innerHTML = tgPhoto ? `<img src="${tgPhoto}" alt="" />` : "S";
+
       document.getElementById("topBal").textContent = balStr;
       document.getElementById("homeBal").textContent = balStr;
       document.getElementById("walletBal").textContent = balStr;
       document.getElementById("statBal").textContent = balStr;
-      document.getElementById("statOrders").textContent = String(state.orders.length);
 
-      const addr = u.deposit_address || "";
-      const memo = u.deposit_memo || `DEP${u.id}`;
-      document.getElementById("depAddr").textContent = addr || "—";
-      document.getElementById("depMemo").textContent = memo;
-      document.getElementById("tonkeeperBtn").href = addr
-        ? `https://app.tonkeeper.com/transfer/${encodeURIComponent(addr)}?text=${encodeURIComponent(memo)}`
-        : "#";
+      document.getElementById("profName").textContent = u.name || "User";
+      document.getElementById("profMeta").textContent = `${u.username ? "@" + u.username + " · " : ""}ID ${u.id}`;
+      document.getElementById("profAvatar").innerHTML = av.innerHTML;
+      const lk = u.login_key || "";
+      document.getElementById("loginKeyMasked").textContent = lk ? `•••• •••• •••• ${lk.slice(-4)}` : "•••• •••• •••• ••••";
+      document.getElementById("depCountVal").textContent = String(u.deposits_count || 0);
 
       const anonEl = document.getElementById("anonBadge");
       anonEl.style.color = u.anonymous ? "#34d399" : "#94b3d1";
@@ -949,6 +1093,105 @@
         if (!document.getElementById("rentalGrid").children.length) loadListings(true);
       }
       window.scrollTo({ top: 0, behavior: "instant" });
+    }
+
+    // --- DEPOSIT (XROCKET + TONKEEPER AUTO-FILL) ---
+    let payMethod = "xrocket";
+    let lastPayUrl = "";
+    let waitPollTimer = null;
+    let balBeforePay = 0;
+
+    function selectPayMethod(m) {
+      payMethod = m;
+      document.getElementById("pay-xrocket").classList.toggle("active", m === "xrocket");
+      document.getElementById("pay-tonkeeper").classList.toggle("active", m === "tonkeeper");
+      onDepAmtInput();
+    }
+
+    function onDepAmtInput() {
+      const val = parseFloat(document.getElementById("depAmtInput").value || "0");
+      const err = document.getElementById("depErr");
+      const btn = document.getElementById("depGoBtn");
+      const label = payMethod === "xrocket" ? "@xRocket" : "Tonkeeper";
+      if (isNaN(val) || val < 0.5 || val > 5000) {
+        err.textContent = state.user.lang === "ru" ? "От $0.50 до $5,000.00" : "Between $0.50 and $5,000.00";
+        btn.style.opacity = "0.55";
+      } else {
+        err.textContent = "";
+        btn.style.opacity = "1";
+      }
+      const amtStr = isNaN(val) ? "0.00" : val.toFixed(2);
+      btn.textContent = state.user.lang === "ru" ? `Пополнить $${amtStr} через ${label}` : `Deposit $${amtStr} with ${label}`;
+    }
+
+    function openPayLink(url) {
+      if (!url) return;
+      if (tg && url.startsWith("https://t.me/")) tg.openTelegramLink(url);
+      else if (tg && tg.openLink) tg.openLink(url);
+      else window.open(url, "_blank");
+    }
+
+    async function startDeposit() {
+      const amt = parseFloat(document.getElementById("depAmtInput").value || "0");
+      if (isNaN(amt) || amt < 0.5 || amt > 5000) return onDepAmtInput();
+      balBeforePay = Number(state.user.balance || 0);
+
+      if (payMethod === "xrocket") {
+        showToast(tr("loading"));
+        const res = await api("/api/deposit/xrocket", { method: "POST", body: JSON.stringify({ amount: amt }) });
+        if (!res.ok || !res.pay_url) return showToast(res.error || tr("t_err_generic"));
+        lastPayUrl = res.pay_url;
+      } else {
+        const addr = state.user.deposit_address || "";
+        const memo = state.user.deposit_memo || `DEP${state.user.id}`;
+        const tonRate = Number(state.user.ton_usd_rate || 3.5);
+        const nano = Math.round((amt / tonRate) * 1e9);
+        lastPayUrl = `https://app.tonkeeper.com/transfer/${encodeURIComponent(addr)}?amount=${nano}&text=${encodeURIComponent(memo)}`;
+      }
+
+      document.getElementById("waitAmt").textContent = `$${amt.toFixed(2)}`;
+      document.getElementById("waitSheet").classList.add("open");
+      openPayLink(lastPayUrl);
+
+      clearInterval(waitPollTimer);
+      waitPollTimer = setInterval(async () => {
+        const r = await api("/api/me");
+        if (r.ok && Number(r.user.balance) > balBeforePay + 0.001) {
+          state.user = r.user;
+          state.orders = r.orders || [];
+          renderUser();
+          closeWaitSheet();
+          showToast(state.user.lang === "ru" ? "Депозит зачислен!" : "Deposit credited!");
+        }
+      }, 4000);
+    }
+
+    function reopenPayUrl() { openPayLink(lastPayUrl); }
+    function closeWaitSheet() {
+      clearInterval(waitPollTimer);
+      document.getElementById("waitSheet").classList.remove("open");
+    }
+
+    // --- LOGIN KEY ---
+    function copyLoginKey() {
+      const k = state.user.login_key || "";
+      if (!k) return;
+      navigator.clipboard.writeText(k).then(() => showToast(tr("copied")));
+    }
+
+    async function promptTransferKey() {
+      const msg = state.user.lang === "ru" ? "Введите ваш старый Login Key:" : "Enter your old Login Key:";
+      const key = prompt(msg);
+      if (!key || !key.trim()) return;
+      const res = await api("/api/account/transfer-key", { method: "POST", body: JSON.stringify({ login_key: key.trim() }) });
+      if (res.ok) {
+        state.user.balance = res.balance;
+        renderUser();
+        showToast(state.user.lang === "ru" ? `Перенесено $${res.transferred_usd}!` : `Transferred $${res.transferred_usd}!`);
+        loadMe();
+      } else {
+        showToast(res.error || tr("t_err_generic"));
+      }
     }
 
     // --- STARS & PREMIUM ---
@@ -1156,7 +1399,12 @@
     async function fetchLiveQuote() {
       if (!state.detailItem) return;
       const res = await api(`/api/quote?address=${encodeURIComponent(state.detailItem.address)}&days=${state.detailDays}`);
-      if (res.ok && res.total_usd != null) updateDetailNumbers(res.total_usd);
+      if (res.ok && res.total_usd != null) {
+        updateDetailNumbers(res.total_usd);
+        if (res.per_day_usd > 0) {
+          document.getElementById("detailPerDay").textContent = `$${Number(res.per_day_usd).toFixed(2)}`;
+        }
+      }
     }
 
     async function confirmDetailRent() {
@@ -1237,11 +1485,6 @@
       state.user.anonymous = !state.user.anonymous;
       renderUser();
       await api("/api/settings", { method: "POST", body: JSON.stringify({ anonymous: state.user.anonymous }) });
-    }
-
-    function copyText(id) {
-      const txt = document.getElementById(id).textContent.trim();
-      navigator.clipboard.writeText(txt).then(() => showToast(tr("copied")));
     }
 
     const observer = new IntersectionObserver(entries => {
