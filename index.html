@@ -9,7 +9,7 @@
     :root {
       --bg: #030916;
       --bg-grad: radial-gradient(130% 65% at 50% 0%, #122c54 0%, #061226 48%, #030916 100%);
-      --card: rgba(13, 27, 50, 0.76);
+      --card: rgba(13, 27, 50, 0.78);
       --card-border: rgba(186, 230, 253, 0.16);
       --card-glow: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(13, 27, 50, 0.88));
       --emerald-bg: linear-gradient(135deg, rgba(16, 185, 129, 0.2), rgba(6, 78, 59, 0.35));
@@ -36,104 +36,96 @@
       overflow-x: hidden;
     }
 
-    /* Winter Snowfall Canvas */
     #snowCanvas {
       position: fixed; inset: 0;
       width: 100%; height: 100%;
       pointer-events: none; z-index: 1;
     }
 
-    /* Upgraded Winter Aurora Splash Screen */
+    /* PREMIUM GIFT-SHOWCASE SPLASH SCREEN */
     #splash {
       position: fixed; inset: 0; z-index: 999;
-      background: radial-gradient(120% 75% at 50% 10%, #163d73 0%, #07162e 52%, #020814 100%);
+      background: radial-gradient(120% 75% at 50% 18%, #102a52 0%, #050d1d 58%, #02060f 100%);
       display: flex; flex-direction: column; align-items: center; justify-content: space-between;
-      padding: 68px 24px 52px;
+      padding: 64px 24px 52px;
       overflow: hidden;
-      transition: opacity 0.4s ease, visibility 0.4s ease;
-    }
-    #splash::before {
-      content: "";
-      position: absolute; top: -18%; left: -20%; width: 140%; height: 55%;
-      background: radial-gradient(ellipse at center, rgba(56, 189, 248, 0.22), rgba(16, 185, 129, 0.1) 45%, transparent 72%);
-      filter: blur(36px);
-      animation: auroraDrift 6s ease-in-out infinite alternate;
-      pointer-events: none;
-    }
-    @keyframes auroraDrift {
-      0% { transform: translateX(-6%) rotate(-3deg); opacity: 0.75; }
-      100% { transform: translateX(6%) rotate(3deg); opacity: 1; }
+      transition: opacity 0.38s ease, visibility 0.38s ease;
     }
     #splash.hide { opacity: 0; visibility: hidden; pointer-events: none; }
-    .splash-top { position: relative; z-index: 2; text-align: center; }
     .splash-brand {
       display: inline-flex; align-items: center; gap: 10px;
       font-size: 24px; font-weight: 900; letter-spacing: -0.02em;
     }
     .splash-logo {
-      width: 44px; height: 44px; border-radius: 15px;
-      background: linear-gradient(135deg, #38bdf8, #1d4ed8);
+      width: 42px; height: 42px; border-radius: 14px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
       display: grid; place-items: center;
-      box-shadow: 0 0 30px rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 28px rgba(56, 189, 248, 0.55);
     }
-    .splash-tag {
-      margin-top: 8px; display: inline-block; padding: 4px 12px; border-radius: 999px;
-      background: rgba(56, 189, 248, 0.14); border: 1px solid rgba(186, 230, 253, 0.25);
-      font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #bae6fd;
+    .gift-stage {
+      position: relative; width: 250px; height: 210px;
+      display: flex; align-items: center; justify-content: center;
     }
-    .splash-center { position: relative; z-index: 2; width: 174px; height: 174px; display: grid; place-items: center; }
-    .splash-ring {
-      position: absolute; inset: 0; border-radius: 50%;
-      border: 1.5px dashed rgba(125, 211, 252, 0.35);
-      animation: spinSlow 14s linear infinite;
+    .gift-glow {
+      position: absolute; width: 170px; height: 170px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.35), transparent 70%);
+      filter: blur(18px);
     }
-    .splash-ring-2 {
-      position: absolute; inset: 12px; border-radius: 50%;
-      border: 2px solid transparent;
-      border-top-color: #38bdf8; border-right-color: rgba(196, 248, 42, 0.6);
-      animation: spinSlow 3.5s linear infinite reverse;
+    .gift-pill {
+      position: absolute; width: 84px; height: 84px; border-radius: 22px;
+      background: rgba(15, 31, 58, 0.85);
+      border: 1px solid rgba(186, 230, 253, 0.28);
+      padding: 6px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
     }
-    @keyframes spinSlow { to { transform: rotate(360deg); } }
-    .splash-orb {
-      width: 124px; height: 124px; border-radius: 34px;
-      background: linear-gradient(145deg, rgba(56, 189, 248, 0.26), rgba(13, 27, 50, 0.72));
-      border: 1px solid rgba(186, 230, 253, 0.42);
-      backdrop-filter: blur(14px);
-      display: grid; place-items: center;
-      box-shadow: 0 0 55px rgba(56, 189, 248, 0.38), inset 0 0 22px rgba(255, 255, 255, 0.14);
-      animation: pulseOrb 2.2s ease-in-out infinite;
+    .gift-pill img { width: 100%; height: 100%; object-fit: cover; border-radius: 16px; }
+    .gp-main {
+      width: 112px; height: 112px; border-radius: 28px; z-index: 3;
+      border-color: rgba(196, 248, 42, 0.55);
+      animation: floatMain 2.8s ease-in-out infinite;
     }
-    @keyframes pulseOrb {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.06); }
-    }
-    .splash-foot { position: relative; z-index: 2; width: 100%; max-width: 270px; text-align: center; }
+    .gp-left { left: 8px; top: 56px; transform: rotate(-12deg); z-index: 2; animation: floatSide 3.2s ease-in-out infinite; }
+    .gp-right { right: 8px; top: 56px; transform: rotate(12deg); z-index: 2; animation: floatSide 3.2s ease-in-out infinite reverse; }
+    @keyframes floatMain { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
+    @keyframes floatSide { 0%, 100% { transform: translateY(0) rotate(-10deg); } 50% { transform: translateY(7px) rotate(-6deg); } }
+
+    .splash-foot { width: 100%; max-width: 260px; text-align: center; }
     .splash-user { font-size: 15px; font-weight: 700; margin-bottom: 12px; color: #e0f2fe; }
-    .prog-track {
-      width: 100%; height: 8px; border-radius: 999px;
-      background: rgba(186, 230, 253, 0.14); overflow: hidden;
-      border: 1px solid rgba(186, 230, 253, 0.12);
-    }
-    .prog-fill {
-      height: 100%; width: 0%;
-      background: linear-gradient(90deg, #0ea5e9, #38bdf8, #c4f82a);
-      background-size: 200% 100%;
-      border-radius: 999px;
-      transition: width 0.18s ease;
-      animation: shimmerBar 1.6s linear infinite;
-    }
-    @keyframes shimmerBar { 0% { background-position: 0% 0; } 100% { background-position: 200% 0; } }
+    .prog-track { width: 100%; height: 7px; border-radius: 999px; background: rgba(186, 230, 253, 0.14); overflow: hidden; }
+    .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0ea5e9, #38bdf8, #c4f82a); border-radius: 999px; transition: width 0.18s ease; }
     .prog-pct { margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+
+    /* FIRST-TIME LANGUAGE PICKER OVERLAY */
+    #langModal {
+      position: fixed; inset: 0; z-index: 950;
+      background: rgba(2, 6, 16, 0.88);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    #langModal.open { display: flex; }
+    .lang-card {
+      width: 100%; max-width: 340px;
+      background: #0b162a; border: 1px solid rgba(186, 230, 253, 0.22);
+      border-radius: 24px; padding: 22px 18px; text-align: center;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .lang-opt-btn {
+      width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px;
+      padding: 14px; border-radius: 16px; margin-top: 10px;
+      background: rgba(18, 38, 68, 0.85); border: 1px solid rgba(186, 230, 253, 0.2);
+      color: #fff; font-size: 15px; font-weight: 800; cursor: pointer;
+    }
+    .lang-opt-btn:active { transform: scale(0.97); }
 
     .app { position: relative; z-index: 2; max-width: 480px; margin: 0 auto; padding: 14px 14px 108px; }
 
     /* Top Bar */
     .topbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
-    .user-chip { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .user-chip { display: flex; align-items: center; gap: 10px; min-width: 0; cursor: pointer; }
     .avatar {
       width: 40px; height: 40px; border-radius: 50%;
       background: linear-gradient(135deg, #38bdf8, #1e3a8a);
-      border: 1px solid rgba(186, 230, 253, 0.35);
+      border: 1.5px solid rgba(125, 211, 252, 0.5);
       display: grid; place-items: center; font-weight: 800; font-size: 15px; overflow: hidden; flex-shrink: 0;
     }
     .avatar img { width: 100%; height: 100%; object-fit: cover; }
@@ -179,6 +171,10 @@
     .btn-white { background: #f0f9ff; color: #082f49; border-radius: 999px; padding: 10px 16px; }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; width: 100%; box-shadow: 0 8px 24px rgba(37, 99, 235, 0.32); }
     .btn-lime { background: var(--lime); color: #050a14; width: 100%; font-size: 15px; letter-spacing: 0.03em; padding: 14px; box-shadow: 0 8px 26px rgba(196, 248, 42, 0.25); }
+    .btn-outline-lime {
+      background: rgba(196, 248, 42, 0.06); border: 1.5px solid var(--lime);
+      color: var(--lime); width: 100%; padding: 14px; font-size: 14px; letter-spacing: 0.04em;
+    }
     .btn-ton { background: linear-gradient(135deg, #0098ea, #0284c7); color: #fff; width: 100%; }
     .btn-ghost { background: rgba(18, 38, 68, 0.78); border-color: var(--card-border); color: var(--text); }
     .btn-emerald { background: rgba(16, 185, 129, 0.18); border-color: rgba(52, 211, 153, 0.4); color: #6ee7b7; }
@@ -194,10 +190,32 @@
     .icon-box {
       width: 38px; height: 38px; border-radius: 12px;
       background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(125, 211, 252, 0.28);
-      display: grid; place-items: center; color: #7dd3fc;
+      display: grid; place-items: center; color: #7dd3fc; flex-shrink: 0;
     }
+    .icon-box-lime { background: rgba(196, 248, 42, 0.12); border-color: rgba(196, 248, 42, 0.3); color: var(--lime); }
     .quick-title { font-size: 14px; font-weight: 700; }
     .quick-sub { font-size: 12px; color: var(--muted); }
+
+    /* Public Profile Card (Top-Left Avatar Click) */
+    .pub-card {
+      background: linear-gradient(160deg, rgba(14, 58, 92, 0.72), rgba(10, 22, 42, 0.92));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 24px; padding: 24px 16px 20px; text-align: center; margin-bottom: 14px;
+    }
+    .pub-avatar {
+      width: 92px; height: 92px; border-radius: 50%; margin: 0 auto 12px;
+      border: 3px solid #38bdf8;
+      box-shadow: 0 0 32px rgba(56, 189, 248, 0.45);
+      overflow: hidden; display: grid; place-items: center;
+      font-size: 32px; font-weight: 900; background: #0f2547;
+    }
+    .pub-avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .pub-stat {
+      background: rgba(5, 13, 28, 0.72); border: 1px solid rgba(186, 230, 253, 0.14);
+      border-radius: 14px; padding: 12px 6px;
+    }
+    .pub-stat-val { font-size: 18px; font-weight: 900; color: #fff; }
+    .pub-stat-lbl { font-size: 11px; color: var(--muted); margin-top: 3px; }
 
     /* Segmented Tabs & Chips */
     .seg {
@@ -221,7 +239,7 @@
     }
     .chip.active { background: rgba(56, 189, 248, 0.22); border-color: #38bdf8; color: #fff; }
 
-    /* Rental Grid Cards */
+    /* Rental Cards & Detail */
     .nft-card {
       background: rgba(13, 27, 50, 0.86); border: 1px solid var(--card-border);
       border-radius: 18px; overflow: hidden; display: flex; flex-direction: column; cursor: pointer;
@@ -236,7 +254,6 @@
     .nft-price { font-size: 12.5px; color: #7dd3fc; font-weight: 800; }
     .nft-sub { font-size: 11px; color: var(--muted); }
 
-    /* Detail Page */
     .detail-hero {
       width: 100%; aspect-ratio: 1 / 1; border-radius: 22px; overflow: hidden;
       background: radial-gradient(circle at 50% 35%, #1b3d6e, #061224);
@@ -244,25 +261,20 @@
       display: grid; place-items: center; margin-bottom: 14px;
     }
     .detail-hero img { width: 100%; height: 100%; object-fit: cover; }
-    .detail-title { font-size: 20px; font-weight: 900; letter-spacing: -0.01em; text-transform: uppercase; line-height: 1.15; }
+    .detail-title { font-size: 20px; font-weight: 900; text-transform: uppercase; line-height: 1.15; }
     .badge-nft {
       display: inline-block; margin-top: 6px; padding: 4px 10px; border-radius: 8px;
       background: rgba(56, 189, 248, 0.16); border: 1px solid rgba(56, 189, 248, 0.35);
       color: #7dd3fc; font-size: 11.5px; font-weight: 700;
     }
-    .trait-box {
-      background: rgba(8, 19, 38, 0.85); border: 1px solid var(--card-border);
-      border-radius: 14px; padding: 11px 10px;
-    }
+    .trait-box { background: rgba(8, 19, 38, 0.85); border: 1px solid var(--card-border); border-radius: 14px; padding: 11px 10px; }
     .trait-lbl { font-size: 11px; color: var(--muted); margin-bottom: 4px; }
     .trait-val { font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* Custom Range Slider */
     .slider-wrap { margin: 14px 0 12px; }
     input[type="range"].day-slider {
       -webkit-appearance: none; appearance: none;
-      width: 100%; height: 7px; border-radius: 999px;
-      background: rgba(148, 179, 209, 0.24); outline: none;
+      width: 100%; height: 7px; border-radius: 999px; background: rgba(148, 179, 209, 0.24); outline: none;
     }
     input[type="range"].day-slider::-webkit-slider-thumb {
       -webkit-appearance: none; appearance: none;
@@ -270,112 +282,52 @@
       background: #fff; border: 3px solid var(--lime);
       box-shadow: 0 0 14px rgba(196, 248, 42, 0.55); cursor: pointer;
     }
-    .stepper {
-      display: inline-flex; border: 1px solid var(--card-border);
-      border-radius: 12px; overflow: hidden; background: rgba(6, 16, 34, 0.9);
-    }
-    .stepper button {
-      border: none; background: transparent; color: #fff;
-      width: 44px; height: 38px; font-size: 20px; font-weight: 700; cursor: pointer;
-    }
+    .stepper { display: inline-flex; border: 1px solid var(--card-border); border-radius: 12px; overflow: hidden; background: rgba(6, 16, 34, 0.9); }
+    .stepper button { border: none; background: transparent; color: #fff; width: 44px; height: 38px; font-size: 20px; font-weight: 700; cursor: pointer; }
     .stepper button:first-child { border-right: 1px solid var(--card-border); }
 
     /* Deposit Screen */
     .dep-amt-wrap { text-align: center; padding: 18px 0 10px; }
     .dep-amt-row { display: inline-flex; align-items: baseline; justify-content: center; gap: 2px; }
     .dep-dollar { font-size: 42px; font-weight: 800; color: #f0f9ff; }
-    .dep-amt-input {
-      background: transparent; border: none; outline: none; color: #fff;
-      font-size: 48px; font-weight: 800; width: 150px; text-align: left;
-      caret-color: #38bdf8;
-    }
+    .dep-amt-input { background: transparent; border: none; outline: none; color: #fff; font-size: 48px; font-weight: 800; width: 150px; text-align: left; caret-color: #38bdf8; }
     .dep-err { font-size: 12.5px; color: #f87171; min-height: 18px; margin-top: 6px; font-weight: 600; }
-    .pay-opt {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px 4px; border-bottom: 1px solid rgba(186, 230, 253, 0.1); cursor: pointer;
-    }
+    .pay-opt { display: flex; align-items: center; justify-content: space-between; padding: 14px 4px; border-bottom: 1px solid rgba(186, 230, 253, 0.1); cursor: pointer; }
     .pay-opt:last-child { border-bottom: none; }
-    .radio-dot {
-      width: 22px; height: 22px; border-radius: 50%;
-      border: 2px solid rgba(148, 179, 209, 0.45);
-      display: grid; place-items: center; flex-shrink: 0;
-    }
+    .radio-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(148, 179, 209, 0.45); display: grid; place-items: center; flex-shrink: 0; }
     .pay-opt.active .radio-dot { background: #0ea5e9; border-color: #0ea5e9; }
     .pay-opt.active .radio-dot::after { content: "✓"; color: #030916; font-size: 13px; font-weight: 900; }
 
     /* Login Key Box */
     .key-row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
-    .key-pill {
-      flex: 1; background: rgba(3, 9, 22, 0.78); border: 1px solid var(--card-border);
-      border-radius: 14px; padding: 13px 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 14px; letter-spacing: 0.08em; color: #e0f2fe;
-    }
-    .key-copy-btn {
-      width: 48px; height: 48px; border-radius: 14px;
-      background: rgba(18, 38, 68, 0.85); border: 1px solid var(--card-border);
-      color: #f0f9ff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0;
-    }
+    .key-pill { flex: 1; background: rgba(3, 9, 22, 0.78); border: 1px solid var(--card-border); border-radius: 14px; padding: 13px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; letter-spacing: 0.08em; color: #e0f2fe; }
+    .key-copy-btn { width: 48px; height: 48px; border-radius: 14px; background: rgba(18, 38, 68, 0.85); border: 1px solid var(--card-border); color: #f0f9ff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
 
-    /* Waiting for Payment Bottom Sheet */
-    .sheet-bg {
-      position: fixed; inset: 0; background: rgba(2, 6, 16, 0.72);
-      backdrop-filter: blur(6px); z-index: 200;
-      display: none; align-items: flex-end; justify-content: center;
-    }
+    /* Bottom Sheet */
+    .sheet-bg { position: fixed; inset: 0; background: rgba(2, 6, 16, 0.72); backdrop-filter: blur(6px); z-index: 200; display: none; align-items: flex-end; justify-content: center; }
     .sheet-bg.open { display: flex; }
-    .sheet {
-      width: 100%; max-width: 480px;
-      background: #0d1626; border-top: 1px solid rgba(186, 230, 253, 0.18);
-      border-radius: 26px 26px 0 0; padding: 14px 18px 28px;
-      text-align: center; animation: slideUp 0.2s ease;
-    }
+    .sheet { width: 100%; max-width: 480px; background: #0d1626; border-top: 1px solid rgba(186, 230, 253, 0.18); border-radius: 26px 26px 0 0; padding: 14px 18px 28px; text-align: center; animation: slideUp 0.2s ease; }
     @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
     .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(148, 179, 209, 0.35); margin: 0 auto 14px; }
-    .ring-spin {
-      width: 54px; height: 54px; border-radius: 50%; margin: 18px auto 14px;
-      border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8;
-      animation: spin 0.9s linear infinite;
-    }
+    .ring-spin { width: 54px; height: 54px; border-radius: 50%; margin: 18px auto 14px; border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; animation: spin 0.9s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
-    /* Inputs & Plans */
-    .input {
-      width: 100%; padding: 12px 14px; border-radius: 14px;
-      background: rgba(3, 9, 22, 0.85); border: 1px solid var(--card-border);
-      color: #fff; font-size: 14px; outline: none;
-    }
+    .input { width: 100%; padding: 12px 14px; border-radius: 14px; background: rgba(3, 9, 22, 0.85); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
     .input:focus { border-color: #38bdf8; }
-    .plan-row {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 14px; border-radius: 16px;
-      background: rgba(13, 27, 50, 0.85); border: 1px solid var(--card-border);
-      margin-bottom: 8px; cursor: pointer;
-    }
+    .plan-row { display: flex; align-items: center; justify-content: space-between; padding: 14px; border-radius: 16px; background: rgba(13, 27, 50, 0.85); border: 1px solid var(--card-border); margin-bottom: 8px; cursor: pointer; }
     .plan-row.selected { border-color: #38bdf8; background: rgba(56, 189, 248, 0.16); }
 
-    /* Notices */
     .warn-box { border-radius: 16px; padding: 13px; font-size: 12.5px; line-height: 1.45; margin-bottom: 10px; }
     .warn-red { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fecaca; }
     .warn-amber { background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a; }
     .step-item { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 9px; font-size: 13px; color: #cbd5e1; }
-    .step-num {
-      width: 22px; height: 22px; border-radius: 50%;
-      background: #0284c7; color: #fff; font-size: 12px; font-weight: 800;
-      display: grid; place-items: center; flex-shrink: 0;
-    }
+    .step-num { width: 22px; height: 22px; border-radius: 50%; background: #0284c7; color: #fff; font-size: 12px; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; }
 
-    .list-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 12px 0; border-bottom: 1px solid rgba(186, 230, 253, 0.1); cursor: pointer;
-    }
+    .list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(186, 230, 253, 0.1); cursor: pointer; }
     .list-row:last-child { border-bottom: none; }
+    .row-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
 
-    /* Floating Glassmorphic Bottom Nav */
-    .nav-wrap {
-      position: fixed; left: 0; right: 0; bottom: 14px;
-      display: flex; justify-content: center; pointer-events: none; z-index: 50; padding: 0 12px;
-    }
+    .nav-wrap { position: fixed; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; pointer-events: none; z-index: 50; padding: 0 12px; }
     .navbar {
       pointer-events: auto; width: 100%; max-width: 456px;
       display: grid; grid-template-columns: repeat(5, 1fr);
@@ -383,47 +335,36 @@
       backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
       border-radius: 999px; padding: 6px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
     }
-    .nav-btn {
-      border: none; background: transparent; color: var(--muted);
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      padding: 7px 4px; border-radius: 999px; font-size: 10px; font-weight: 600; cursor: pointer;
-    }
+    .nav-btn { border: none; background: transparent; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 7px 4px; border-radius: 999px; font-size: 10px; font-weight: 600; cursor: pointer; }
     .nav-btn.active { background: rgba(56, 189, 248, 0.18); color: #fff; }
 
     .view { display: none; }
     .view.active { display: block; animation: fadeIn 0.16s ease; }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
-    .toast {
-      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-      background: rgba(10, 22, 42, 0.96); border: 1px solid rgba(56, 189, 248, 0.45);
-      color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
-      z-index: 250; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
-    }
+    .toast { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); background: rgba(10, 22, 42, 0.96); border: 1px solid rgba(56, 189, 248, 0.45); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600; z-index: 250; display: none; max-width: 90vw; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
     .spinner { text-align: center; padding: 18px; color: var(--muted); font-size: 13px; }
   </style>
 </head>
 <body>
   <canvas id="snowCanvas"></canvas>
 
-  <!-- UPGRADED WINTER LOADING SPLASH SCREEN -->
+  <!-- GIFT-SHOWCASE LOADING SCREEN -->
   <div id="splash">
-    <div class="splash-top">
-      <div class="splash-brand">
-        <div class="splash-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/></svg>
-        </div>
-        <span>Smug Market</span>
+    <div class="splash-brand">
+      <div class="splash-logo">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
       </div>
-      <div><span class="splash-tag">Winter Edition</span></div>
+      <span>Smug Market</span>
     </div>
-    <div class="splash-center">
-      <div class="splash-ring"></div>
-      <div class="splash-ring-2"></div>
-      <div class="splash-orb">
-        <svg width="62" height="62" viewBox="0 0 24 24" fill="none" stroke="#bae6fd" stroke-width="1.6"><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="4.9" y1="4.9" x2="19.1" y2="19.1"/><line x1="19.1" y1="4.9" x2="4.9" y2="19.1"/><circle cx="12" cy="12" r="3" fill="#38bdf8"/></svg>
-      </div>
+
+    <div class="gift-stage">
+      <div class="gift-glow"></div>
+      <div class="gift-pill gp-left"><img src="https://nft.fragment.com/gift/durovscap-1.webp" alt="" /></div>
+      <div class="gift-pill gp-main"><img src="https://nft.fragment.com/gift/plushpepe-1.webp" alt="" /></div>
+      <div class="gift-pill gp-right"><img src="https://nft.fragment.com/gift/gingercookie-1.webp" alt="" /></div>
     </div>
+
     <div class="splash-foot">
       <div class="splash-user" id="splashUser">Smug Market</div>
       <div class="prog-track"><div class="prog-fill" id="progFill"></div></div>
@@ -431,12 +372,28 @@
     </div>
   </div>
 
+  <!-- FIRST-TIME LANGUAGE PICKER -->
+  <div id="langModal">
+    <div class="lang-card">
+      <div style="font-size:20px;font-weight:900;margin-bottom:6px;">Smug Market</div>
+      <div class="muted" style="font-size:13px;margin-bottom:14px;">Choose your language / Выберите язык</div>
+      <button class="lang-opt-btn" onclick="chooseInitialLang('en')">
+        <svg width="22" height="22" viewBox="0 0 24 24"><clipPath id="fl1"><circle cx="12" cy="12" r="10"/></clipPath><g clip-path="url(#fl1)"><rect width="24" height="24" fill="#012169"/><path d="M0 0l24 24M24 0L0 24" stroke="#fff" stroke-width="4"/><path d="M0 0l24 24M24 0L0 24" stroke="#C8102E" stroke-width="2"/><path d="M12 0v24M0 12h24" stroke="#fff" stroke-width="6"/><path d="M12 0v24M0 12h24" stroke="#C8102E" stroke-width="3.5"/></g></svg>
+        <span>English</span>
+      </button>
+      <button class="lang-opt-btn" onclick="chooseInitialLang('ru')">
+        <svg width="22" height="22" viewBox="0 0 24 24"><clipPath id="fl2"><circle cx="12" cy="12" r="10"/></clipPath><g clip-path="url(#fl2)"><rect width="24" height="8" y="0" fill="#fff"/><rect width="24" height="8" y="8" fill="#0039A6"/><rect width="24" height="8" y="16" fill="#D52B1E"/></g></svg>
+        <span>Русский</span>
+      </button>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <div class="app">
-    <!-- TOP BAR -->
+    <!-- TOP BAR (CLICKING LEFT AVATAR OPENS PUBLIC PROFILE CARD) -->
     <div class="topbar">
-      <div class="user-chip">
+      <div class="user-chip" onclick="openUserCard()">
         <div class="avatar" id="userAvatar">S</div>
         <div class="u-meta">
           <div class="u-name">Smug Market</div>
@@ -495,6 +452,43 @@
       <div class="card" id="homeOrders">
         <div class="muted" data-i18n="no_orders">No orders yet.</div>
       </div>
+    </section>
+
+    <!-- PUBLIC PROFILE CARD VIEW (OPENED BY TOP-LEFT AVATAR) -->
+    <section id="view-usercard" class="view">
+      <div class="row-between" style="margin-bottom:14px;">
+        <button class="btn btn-ghost btn-sm" onclick="switchTab('home')" data-i18n="back_btn">← Back</button>
+        <strong style="letter-spacing:0.06em;text-transform:uppercase;" data-i18n="nav_profile">Profile</strong>
+        <span style="width:52px;"></span>
+      </div>
+
+      <div class="pub-card">
+        <div class="pub-avatar" id="pubAvatar">U</div>
+        <div style="font-size:22px;font-weight:900;text-transform:uppercase;" id="pubName">USER</div>
+        <div class="muted" style="margin-top:4px;margin-bottom:18px;" id="pubHandle">@user</div>
+
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div class="pub-stat">
+            <div class="pub-stat-val" id="pubRentals">0</div>
+            <div class="pub-stat-lbl" data-i18n="pub_nfts">NFTs rented</div>
+          </div>
+          <div class="pub-stat">
+            <div class="pub-stat-val" id="pubSpent">$0.00</div>
+            <div class="pub-stat-lbl" data-i18n="pub_spent">Total spent</div>
+          </div>
+          <div class="pub-stat">
+            <div class="pub-stat-val" id="pubOrders">0</div>
+            <div class="pub-stat-lbl" data-i18n="stat_orders">Orders</div>
+          </div>
+        </div>
+
+        <div class="muted" style="font-size:12px;" id="pubIdLine">Smug Market • ID 0</div>
+      </div>
+
+      <button class="btn btn-outline-lime" onclick="copyProfileLink()">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span data-i18n="copy_prof_link">COPY PROFILE LINK</span>
+      </button>
     </section>
 
     <!-- RENTALS LIST VIEW -->
@@ -628,7 +622,7 @@
       </div>
     </section>
 
-    <!-- WALLET / DEPOSIT VIEW (ONLY XROCKET & TONKEEPER, MIN $0.50) -->
+    <!-- WALLET / DEPOSIT VIEW -->
     <section id="view-wallet" class="view">
       <div class="row-between" style="margin-bottom:8px;">
         <strong style="font-size:22px;" data-i18n="deposit">Deposit</strong>
@@ -667,13 +661,13 @@
       </button>
     </section>
 
-    <!-- PROFILE / SETTINGS VIEW -->
+    <!-- SETTINGS / PROFILE TAB -->
     <section id="view-profile" class="view">
       <div class="sec-title" style="margin-top:0;font-size:22px;" data-i18n="settings_title">Settings</div>
 
       <div class="card">
         <div class="row-between">
-          <div class="user-chip">
+          <div class="user-chip" onclick="openUserCard()">
             <div class="avatar" id="profAvatar" style="width:48px;height:48px;font-size:18px;">U</div>
             <div class="u-meta">
               <div class="u-name" id="profName">User</div>
@@ -704,13 +698,31 @@
 
       <div class="muted" style="font-weight:700;margin:14px 0 8px 4px;" data-i18n="account_lbl">Account</div>
       <div class="card" style="padding:4px 16px;">
+        <div class="list-row" onclick="openMyRentals()">
+          <div class="row-left">
+            <div class="icon-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/></svg></div>
+            <div>
+              <strong data-i18n="my_rentals">My Rentals</strong>
+              <div class="muted" style="font-size:12px;" data-i18n="prof_rentals_sub">Active gifts, extend &amp; Fragment</div>
+            </div>
+          </div>
+          <span class="muted">›</span>
+        </div>
+
+        <div class="list-row" onclick="openTransactions()">
+          <div class="row-left">
+            <div class="icon-box"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></div>
+            <div>
+              <strong data-i18n="tx_title">Transactions</strong>
+              <div class="muted" style="font-size:12px;" data-i18n="tx_sub">Deposits and orders</div>
+            </div>
+          </div>
+          <span class="muted">›</span>
+        </div>
+
         <div class="list-row" onclick="document.getElementById('langToggle').click()">
           <strong data-i18n="stat_lang">Language</strong>
           <span class="muted"><span id="statLang">English</span> ›</span>
-        </div>
-        <div class="list-row" onclick="openMyRentals()">
-          <strong data-i18n="my_rentals">My Rentals</strong>
-          <span class="muted">›</span>
         </div>
         <div class="list-row" onclick="toggleAnon()">
           <strong data-i18n="anon_mode">Anonymous Mode</strong>
@@ -722,10 +734,61 @@
         </div>
       </div>
 
+      <!-- SUPPORT, BOT & TERMS -->
+      <div class="card" style="padding:4px 16px;">
+        <div class="list-row" onclick="switchTab('terms')">
+          <div class="row-left">
+            <div class="icon-box icon-box-lime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg></div>
+            <strong data-i18n="tos_title">Terms of Service</strong>
+          </div>
+          <span class="muted">›</span>
+        </div>
+        <div class="list-row" onclick="openPayLink('https://t.me/Tehxieod8ejixiebot')">
+          <div class="row-left">
+            <div class="icon-box icon-box-lime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div>
+            <div>
+              <strong data-i18n="support_lbl">Support</strong>
+              <div class="muted" style="font-size:12px;">@Tehxieod8ejixiebot</div>
+            </div>
+          </div>
+          <span class="muted">›</span>
+        </div>
+        <div class="list-row" onclick="openPayLink('https://t.me/Tehxieod8ejixiebot')">
+          <div class="row-left">
+            <div class="icon-box icon-box-lime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></div>
+            <div>
+              <strong data-i18n="open_bot_lbl">Open the bot</strong>
+              <div class="muted" style="font-size:12px;">@Tehxieod8ejixiebot</div>
+            </div>
+          </div>
+          <span class="muted">›</span>
+        </div>
+      </div>
+
       <div class="row-between" style="padding:6px 4px;">
         <span class="muted" style="font-weight:700;" data-i18n="deposits_lbl">Deposits</span>
         <strong id="depCountVal">0</strong>
       </div>
+    </section>
+
+    <!-- TRANSACTIONS VIEW -->
+    <section id="view-transactions" class="view">
+      <div class="row-between" style="margin-bottom:12px;">
+        <button class="btn btn-ghost btn-sm" onclick="switchTab('profile')" data-i18n="back_btn">← Back</button>
+        <strong data-i18n="tx_title">Transactions</strong>
+        <span style="width:52px;"></span>
+      </div>
+      <div class="card" id="txList"></div>
+    </section>
+
+    <!-- TERMS OF SERVICE VIEW (EN / RU) -->
+    <section id="view-terms" class="view">
+      <div class="row-between" style="margin-bottom:12px;">
+        <button class="btn btn-ghost btn-sm" onclick="switchTab('profile')" data-i18n="back_btn">← Back</button>
+        <strong data-i18n="tos_title">Terms of Service</strong>
+        <span style="width:52px;"></span>
+      </div>
+      <div class="card" id="tosBody" style="font-size:13px;line-height:1.55;color:#cbd5e1;"></div>
     </section>
 
     <!-- MY RENTALS & ASSIGN TO FRAGMENT VIEW -->
@@ -808,7 +871,6 @@
   </div>
 
   <script>
-    // --- WINTER SNOWFALL ANIMATION ---
     (function initSnow() {
       const c = document.getElementById("snowCanvas");
       const ctx = c.getContext("2d");
@@ -817,8 +879,8 @@
         w = c.width = window.innerWidth;
         h = c.height = window.innerHeight;
         if (!flakes.length) {
-          for (let i = 0; i < 46; i++) {
-            flakes.push({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.3 + 0.8, s: Math.random() * 0.75 + 0.35, d: Math.random() * 0.6 - 0.3 });
+          for (let i = 0; i < 40; i++) {
+            flakes.push({ x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2 + 0.7, s: Math.random() * 0.65 + 0.3, d: Math.random() * 0.5 - 0.25 });
           }
         }
       }
@@ -826,13 +888,12 @@
       resize();
       function draw() {
         ctx.clearRect(0, 0, w, h);
-        ctx.fillStyle = "rgba(224, 242, 254, 0.55)";
+        ctx.fillStyle = "rgba(224, 242, 254, 0.45)";
         ctx.beginPath();
         for (const f of flakes) {
           ctx.moveTo(f.x, f.y);
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          f.y += f.s;
-          f.x += f.d;
+          f.y += f.s; f.x += f.d;
           if (f.y > h) { f.y = -4; f.x = Math.random() * w; }
           if (f.x > w) f.x = 0;
           if (f.x < 0) f.x = w;
@@ -863,7 +924,20 @@
       clearInterval(splashTimer);
       document.getElementById("progFill").style.width = "100%";
       document.getElementById("progPct").textContent = "100%";
-      setTimeout(() => document.getElementById("splash").classList.add("hide"), 240);
+      setTimeout(() => {
+        document.getElementById("splash").classList.add("hide");
+        if (!localStorage.getItem("smug_lang_set")) {
+          document.getElementById("langModal").classList.add("open");
+        }
+      }, 240);
+    }
+
+    async function chooseInitialLang(lang) {
+      localStorage.setItem("smug_lang_set", lang);
+      state.user.lang = lang;
+      document.getElementById("langModal").classList.remove("open");
+      applyLang();
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ lang }) });
     }
 
     const INIT_DATA = tg ? tg.initData : "";
@@ -884,12 +958,30 @@
       activeTcRid: null,
     };
 
+    const TOS_HTML = {
+      en: `
+        <strong>1. Service Overview</strong><br/>Smug Market provides automated Telegram Stars, Telegram Premium, and NFT Gift / Username / Number rental services.<br/><br/>
+        <strong>2. Deposits &amp; Fees</strong><br/>Minimum deposit is $0.50. A 5% processing fee applies to Tonkeeper and @xRocket deposits. All deposits are non-refundable once credited.<br/><br/>
+        <strong>3. Delivery &amp; Fragment</strong><br/>Orders are processed automatically. Fragment deliveries may occasionally take 5–10 minutes. Failed orders are refunded to your Smug Market balance.<br/><br/>
+        <strong>4. Account Security</strong><br/>Keep your Login Key private. Anyone with your Login Key can transfer your balance.
+      `,
+      ru: `
+        <strong>1. Описание сервиса</strong><br/>Smug Market предоставляет автоматическую покупку Telegram Stars, Telegram Premium и аренду NFT-подарков, юзернеймов и номеров.<br/><br/>
+        <strong>2. Пополнения и комиссии</strong><br/>Минимальный депозит — $0.50. Комиссия для Tonkeeper и @xRocket составляет 5%. Зачисленные депозиты возврату не подлежат.<br/><br/>
+        <strong>3. Доставка и Fragment</strong><br/>Заказы выполняются автоматически. Доставка через Fragment может занимать 5–10 минут. При ошибке средства возвращаются на баланс Smug Market.<br/><br/>
+        <strong>4. Безопасность аккаунта</strong><br/>Храните Ключ входа в секрете — с его помощью можно перенести ваш баланс.
+      `
+    };
+
     const I18N = {
       en: {
         balance_label: "STORE BALANCE", deposit: "Deposit", quick_actions: "Quick Actions",
         buy_stars: "Buy Stars", stars_rate: "$0.81 / 50 Stars", premium: "Premium", prem_sub: "3, 6 or 12 months",
         gift_rentals: "Gift Rentals", rentals_sub: "Gifts, @users, +888", my_rentals: "My Rentals", my_rentals_sub: "Extend & Fragment",
         recent_orders: "Recent Orders", no_orders: "No orders yet.",
+        pub_nfts: "NFTs rented", pub_spent: "Total spent", copy_prof_link: "COPY PROFILE LINK",
+        tx_title: "Transactions", tx_sub: "Deposits and orders", tos_title: "Terms of Service",
+        support_lbl: "Support", open_bot_lbl: "Open the bot", prof_rentals_sub: "Active gifts, extend & Fragment",
         cat_gifts: "Gifts", cat_usernames: "Usernames", cat_numbers: "Numbers", all_gifts: "All Gifts",
         loading: "Loading...", scroll_more: "Scroll for more...", all_loaded: "All items loaded", no_items: "No items found",
         min_d: "Min", view_nft: "View NFT ↗", per_day_lbl: "/ day",
@@ -937,6 +1029,9 @@
         buy_stars: "Купить Звёзды", stars_rate: "$0.81 / 50 Звёзд", premium: "Премиум", prem_sub: "3, 6 или 12 месяцев",
         gift_rentals: "Аренда подарков", rentals_sub: "Подарки, @ники, +888", my_rentals: "Мои аренды", my_rentals_sub: "Продление и Fragment",
         recent_orders: "Последние заказы", no_orders: "Заказов пока нет.",
+        pub_nfts: "NFT в аренде", pub_spent: "Потрачено", copy_prof_link: "КОПИРОВАТЬ ССЫЛКУ ПРОФИЛЯ",
+        tx_title: "Транзакции", tx_sub: "Пополнения и заказы", tos_title: "Условия использования",
+        support_lbl: "Поддержка", open_bot_lbl: "Открыть бота", prof_rentals_sub: "Активные подарки, продление и Fragment",
         cat_gifts: "Подарки", cat_usernames: "Юзернеймы", cat_numbers: "Номера", all_gifts: "Все подарки",
         loading: "Загрузка...", scroll_more: "Листайте вниз...", all_loaded: "Все товары загружены", no_items: "Ничего не найдено",
         min_d: "Мин", view_nft: "NFT ↗", per_day_lbl: "/ день",
@@ -1010,6 +1105,7 @@
       document.documentElement.lang = lang;
       document.getElementById("langToggle").innerHTML = FLAG_SVG[lang];
       document.getElementById("statLang").textContent = lang === "ru" ? "Русский" : "English";
+      document.getElementById("tosBody").innerHTML = TOS_HTML[lang];
       document.querySelectorAll("[data-i18n]").forEach(el => {
         const k = el.getAttribute("data-i18n");
         if (I18N[lang][k]) el.textContent = I18N[lang][k];
@@ -1036,7 +1132,7 @@
       document.getElementById("userHandle").textContent = u.username ? `@${u.username}` : `ID ${u.id}`;
       const av = document.getElementById("userAvatar");
       const tgPhoto = tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.photo_url;
-      av.innerHTML = tgPhoto ? `<img src="${tgPhoto}" alt="" />` : "S";
+      av.innerHTML = tgPhoto ? `<img src="${tgPhoto}" alt="" />` : (u.name || "S")[0].toUpperCase();
 
       document.getElementById("topBal").textContent = balStr;
       document.getElementById("homeBal").textContent = balStr;
@@ -1050,6 +1146,18 @@
       document.getElementById("loginKeyMasked").textContent = lk ? `•••• •••• •••• ${lk.slice(-4)}` : "•••• •••• •••• ••••";
       document.getElementById("depCountVal").textContent = String(u.deposits_count || 0);
 
+      // Public Profile Card stats
+      const comp = state.orders.filter(o => o.status === "completed");
+      const rentCnt = comp.filter(o => o.kind === "rental").length;
+      const spent = comp.reduce((a, o) => a + Number(o.amount_usd || 0), 0);
+      document.getElementById("pubAvatar").innerHTML = av.innerHTML;
+      document.getElementById("pubName").textContent = u.name || "User";
+      document.getElementById("pubHandle").textContent = u.username ? `@${u.username}` : `ID ${u.id}`;
+      document.getElementById("pubRentals").textContent = String(rentCnt);
+      document.getElementById("pubSpent").textContent = `$${spent.toFixed(2)}`;
+      document.getElementById("pubOrders").textContent = String(comp.length);
+      document.getElementById("pubIdLine").textContent = `Smug Market • ID ${u.id}`;
+
       const anonEl = document.getElementById("anonBadge");
       anonEl.style.color = u.anonymous ? "#34d399" : "#94b3d1";
       if (!document.getElementById("recInput").value && u.username) {
@@ -1057,6 +1165,38 @@
         syncRecDisplay();
       }
       applyLang();
+    }
+
+    function openUserCard() {
+      switchTab("usercard");
+    }
+
+    function copyProfileLink() {
+      const link = `https://t.me/Tehxieod8ejixiebot?start=u_${state.user.id}`;
+      navigator.clipboard.writeText(link).then(() => showToast(tr("copied")));
+    }
+
+    function openTransactions() {
+      const box = document.getElementById("txList");
+      if (!state.orders.length) {
+        box.innerHTML = `<div class="muted">${tr("no_orders")}</div>`;
+      } else {
+        box.innerHTML = state.orders.map(o => {
+          const kLabel = tr("k_" + (o.kind || "rental")) || (o.kind || "");
+          const stLabel = tr("st_" + (o.status || "completed")) || (o.status || "");
+          return `
+            <div class="list-row" style="cursor:default;">
+              <div style="min-width:0;overflow:hidden;">
+                <strong>${kLabel}</strong>
+                <div class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                  ${formatTarget(o.target)} • ${stLabel}
+                </div>
+              </div>
+              <strong style="flex-shrink:0;">$${Number(o.amount_usd || 0).toFixed(2)}</strong>
+            </div>`;
+        }).join("");
+      }
+      switchTab("transactions");
     }
 
     function renderHomeOrders() {
@@ -1172,7 +1312,6 @@
       document.getElementById("waitSheet").classList.remove("open");
     }
 
-    // --- LOGIN KEY ---
     function copyLoginKey() {
       const k = state.user.login_key || "";
       if (!k) return;
@@ -1477,6 +1616,7 @@
     // --- SETTINGS & UTILS ---
     document.getElementById("langToggle").onclick = async () => {
       state.user.lang = state.user.lang === "ru" ? "en" : "ru";
+      localStorage.setItem("smug_lang_set", state.user.lang);
       applyLang();
       await api("/api/settings", { method: "POST", body: JSON.stringify({ lang: state.user.lang }) });
     };
@@ -1499,6 +1639,8 @@
         const res = await api("/api/me");
         if (res.ok) {
           state.user = res.user;
+          const savedLang = localStorage.getItem("smug_lang_set");
+          if (savedLang) state.user.lang = savedLang;
           state.pricing = res.pricing || state.pricing;
           state.orders = res.orders || [];
           renderUser();
