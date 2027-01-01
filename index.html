@@ -168,6 +168,7 @@
       transition: transform 0.12s ease, opacity 0.15s ease;
     }
     .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.55; pointer-events: none; }
     .btn-white { background: #f0f9ff; color: #082f49; border-radius: 999px; padding: 10px 16px; }
     .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); color: #fff; width: 100%; box-shadow: 0 8px 24px rgba(37, 99, 235, 0.32); }
     .btn-lime { background: var(--lime); color: #050a14; width: 100%; font-size: 15px; letter-spacing: 0.03em; padding: 14px; box-shadow: 0 8px 26px rgba(196, 248, 42, 0.25); }
@@ -196,7 +197,7 @@
     .quick-title { font-size: 14px; font-weight: 700; }
     .quick-sub { font-size: 12px; color: var(--muted); }
 
-    /* Public Profile Card (Top-Left Avatar Click) */
+    /* Public Profile Card */
     .pub-card {
       background: linear-gradient(160deg, rgba(14, 58, 92, 0.72), rgba(10, 22, 42, 0.92));
       border: 1px solid rgba(56, 189, 248, 0.35);
@@ -303,14 +304,42 @@
     .key-pill { flex: 1; background: rgba(3, 9, 22, 0.78); border: 1px solid var(--card-border); border-radius: 14px; padding: 13px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; letter-spacing: 0.08em; color: #e0f2fe; }
     .key-copy-btn { width: 48px; height: 48px; border-radius: 14px; background: rgba(18, 38, 68, 0.85); border: 1px solid var(--card-border); color: #f0f9ff; display: grid; place-items: center; cursor: pointer; flex-shrink: 0; }
 
-    /* Bottom Sheet */
-    .sheet-bg { position: fixed; inset: 0; background: rgba(2, 6, 16, 0.72); backdrop-filter: blur(6px); z-index: 200; display: none; align-items: flex-end; justify-content: center; }
+    /* Bottom Sheet & Rental Status Modal */
+    .sheet-bg { position: fixed; inset: 0; background: rgba(2, 6, 16, 0.76); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); z-index: 200; display: none; align-items: flex-end; justify-content: center; }
     .sheet-bg.open { display: flex; }
     .sheet { width: 100%; max-width: 480px; background: #0d1626; border-top: 1px solid rgba(186, 230, 253, 0.18); border-radius: 26px 26px 0 0; padding: 14px 18px 28px; text-align: center; animation: slideUp 0.2s ease; }
     @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
     .sheet-handle { width: 40px; height: 4px; border-radius: 999px; background: rgba(148, 179, 209, 0.35); margin: 0 auto 14px; }
-    .ring-spin { width: 54px; height: 54px; border-radius: 50%; margin: 18px auto 14px; border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; animation: spin 0.9s linear infinite; }
+    .ring-spin { width: 56px; height: 56px; border-radius: 50%; margin: 16px auto 14px; border: 4px solid rgba(56, 189, 248, 0.2); border-top-color: #38bdf8; animation: spin 0.85s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    .status-icon {
+      width: 64px; height: 64px; border-radius: 50%; margin: 14px auto 14px;
+      display: grid; place-items: center; animation: popIn 0.25s ease;
+    }
+    .status-icon.ok {
+      background: rgba(16, 185, 129, 0.16);
+      border: 2px solid #34d399;
+      color: #34d399;
+      box-shadow: 0 0 28px rgba(52, 211, 153, 0.35);
+    }
+    .status-icon.err {
+      background: rgba(239, 68, 68, 0.16);
+      border: 2px solid #f87171;
+      color: #f87171;
+      box-shadow: 0 0 28px rgba(248, 113, 113, 0.32);
+    }
+    @keyframes popIn { from { transform: scale(0.75); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    .rent-sheet-item {
+      display: inline-flex; align-items: center; gap: 10px;
+      background: rgba(8, 19, 38, 0.85); border: 1px solid var(--card-border);
+      border-radius: 14px; padding: 8px 12px; margin: 6px auto 14px; max-width: 100%;
+    }
+    .rent-sheet-thumb {
+      width: 36px; height: 36px; border-radius: 10px; overflow: hidden;
+      background: rgba(56, 189, 248, 0.15); display: grid; place-items: center; flex-shrink: 0;
+    }
+    .rent-sheet-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
     .input { width: 100%; padding: 12px 14px; border-radius: 14px; background: rgba(3, 9, 22, 0.85); border: 1px solid var(--card-border); color: #fff; font-size: 14px; outline: none; }
     .input:focus { border-color: #38bdf8; }
@@ -391,7 +420,7 @@
   <div id="toast" class="toast"></div>
 
   <div class="app">
-    <!-- TOP BAR (CLICKING LEFT AVATAR OPENS PUBLIC PROFILE CARD) -->
+    <!-- TOP BAR -->
     <div class="topbar">
       <div class="user-chip" onclick="openUserCard()">
         <div class="avatar" id="userAvatar">S</div>
@@ -454,7 +483,7 @@
       </div>
     </section>
 
-    <!-- PUBLIC PROFILE CARD VIEW (OPENED BY TOP-LEFT AVATAR) -->
+    <!-- PUBLIC PROFILE CARD VIEW -->
     <section id="view-usercard" class="view">
       <div class="row-between" style="margin-bottom:14px;">
         <button class="btn btn-ghost btn-sm" onclick="switchTab('home')" data-i18n="back_btn">← Back</button>
@@ -743,22 +772,22 @@
           </div>
           <span class="muted">›</span>
         </div>
-        <div class="list-row" onclick="openPayLink('https://t.me/Tehxieod8ejixiebot')">
+        <div class="list-row" onclick="openPayLink('https://t.me/Smugmarketapp')">
           <div class="row-left">
             <div class="icon-box icon-box-lime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg></div>
             <div>
               <strong data-i18n="support_lbl">Support</strong>
-              <div class="muted" style="font-size:12px;">@Tehxieod8ejixiebot</div>
+              <div class="muted" style="font-size:12px;">@Smugmarketapp</div>
             </div>
           </div>
           <span class="muted">›</span>
         </div>
-        <div class="list-row" onclick="openPayLink('https://t.me/Tehxieod8ejixiebot')">
+        <div class="list-row" onclick="openPayLink('https://t.me/Smugmarketapp')">
           <div class="row-left">
             <div class="icon-box icon-box-lime"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></div>
             <div>
               <strong data-i18n="open_bot_lbl">Open the bot</strong>
-              <div class="muted" style="font-size:12px;">@Tehxieod8ejixiebot</div>
+              <div class="muted" style="font-size:12px;">@Smugmarketapp</div>
             </div>
           </div>
           <span class="muted">›</span>
@@ -781,7 +810,7 @@
       <div class="card" id="txList"></div>
     </section>
 
-    <!-- TERMS OF SERVICE VIEW (EN / RU) -->
+    <!-- TERMS OF SERVICE VIEW -->
     <section id="view-terms" class="view">
       <div class="row-between" style="margin-bottom:12px;">
         <button class="btn btn-ghost btn-sm" onclick="switchTab('profile')" data-i18n="back_btn">← Back</button>
@@ -841,6 +870,26 @@
         <button class="btn btn-ghost" onclick="reopenPayUrl()" data-i18n="open_again">Open again</button>
         <button class="btn btn-ghost" onclick="closeWaitSheet()" data-i18n="close_btn">Close</button>
       </div>
+    </div>
+  </div>
+
+  <!-- RENTAL PROCESSING / SUCCESS / FAILED SHEET (GIFTS, USERNAMES, NUMBERS) -->
+  <div id="rentSheet" class="sheet-bg">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div id="rentSheetIcon"></div>
+      <div style="font-size:21px;font-weight:900;margin-bottom:6px;" id="rentSheetTitle">Processing Rental...</div>
+      <div class="rent-sheet-item">
+        <div class="rent-sheet-thumb" id="rentSheetThumb"></div>
+        <div style="text-align:left;min-width:0;">
+          <div style="font-size:13.5px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px;" id="rentSheetName">Item</div>
+          <div class="muted" style="font-size:12px;" id="rentSheetMeta">2 days • $0.00</div>
+        </div>
+      </div>
+      <div class="muted" style="font-size:13px;line-height:1.45;margin-bottom:18px;" id="rentSheetDesc">
+        Please wait while we confirm your rental.
+      </div>
+      <div id="rentSheetActions"></div>
     </div>
   </div>
 
@@ -955,6 +1004,8 @@
       itemsMap: {},
       detailItem: null,
       detailDays: 2,
+      detailTotalUsd: 0,
+      rentSubmitting: false,
       activeTcRid: null,
     };
 
@@ -990,6 +1041,13 @@
         rental_period: "Rental period", days_word: "days", rental_fee_lbl: "Rental", fees_inc: "all fees included",
         final_price_note: "This is the final price, all fees included. Paid directly from your Smug Market balance.",
         rent_now: "RENT NOW",
+        rent_proc_title: "Processing Rental...",
+        rent_proc_desc: "Please wait while we confirm your rental. Do not close this window.",
+        rent_ok_title: "Successfully Rented!",
+        rent_ok_desc: "Your rental is now active! Open My Rentals to connect it to Fragment.",
+        rent_err_title: "Rental Failed",
+        go_my_rentals: "My Rentals",
+        try_again: "Try Again",
         stars: "Stars", recipient: "RECIPIENT", myself: "Myself", enter_stars: "STARS QUANTITY (MIN 50)",
         total: "Total", buy_now: "Buy Stars", buy_premium: "Buy Premium",
         m3: "3 Months", m6: "6 Months", m12: "12 Months",
@@ -1040,6 +1098,13 @@
         rental_period: "Срок аренды", days_word: "дн.", rental_fee_lbl: "Аренда", fees_inc: "все комиссии включены",
         final_price_note: "Это итоговая цена, все комиссии включены. Оплата с баланса Smug Market.",
         rent_now: "АРЕНДОВАТЬ",
+        rent_proc_title: "Обработка аренды...",
+        rent_proc_desc: "Пожалуйста, подождите, пока мы подтверждаем аренду. Не закрывайте окно.",
+        rent_ok_title: "Успешно арендовано!",
+        rent_ok_desc: "Ваша аренда активна! Откройте «Мои аренды», чтобы подключить к Fragment.",
+        rent_err_title: "Ошибка аренды",
+        go_my_rentals: "Мои аренды",
+        try_again: "Повторить",
         stars: "Звёзды", recipient: "ПОЛУЧАТЕЛЬ", myself: "Себе", enter_stars: "КОЛИЧЕСТВО ЗВЁЗД (МИН 50)",
         total: "Итого", buy_now: "Купить Звёзды", buy_premium: "Купить Премиум",
         m3: "3 месяца", m6: "6 месяцев", m12: "12 месяцев",
@@ -1172,9 +1237,9 @@
     }
 
     function copyProfileLink() {
-      const botUser = (window.BOT_USERNAME || "smug00800").replace(/^@/, "");
+      const botUser = (window.BOT_USERNAME || "Smugmarketapp").replace(/^@/, "");
+      const userId = state.user.id || "";
       const link = `https://t.me/${botUser}?start=u_${userId}`;
-
       navigator.clipboard.writeText(link).then(() => showToast(tr("copied")));
     }
 
@@ -1514,9 +1579,10 @@
     }
 
     function updateDetailNumbers(estUsd) {
+      state.detailTotalUsd = Number(estUsd || 0);
       document.getElementById("detailDaysNum").textContent = state.detailDays;
       document.getElementById("detailFeeLine").textContent = `${tr("rental_fee_lbl")} • ${state.detailDays} ${tr("days_word")} (${tr("fees_inc")})`;
-      const txt = `$${Number(estUsd || 0).toFixed(2)}`;
+      const txt = `$${state.detailTotalUsd.toFixed(2)}`;
       document.getElementById("detailSubTotal").textContent = txt;
       document.getElementById("detailFinalTotal").textContent = txt;
     }
@@ -1548,20 +1614,84 @@
       }
     }
 
-    async function confirmDetailRent() {
-      if (!state.detailItem) return;
-      showToast(tr("t_proc_rent"));
-      const res = await api("/api/order/rental", {
-        method: "POST",
-        body: JSON.stringify({ address: state.detailItem.address, days: state.detailDays })
-      });
-      if (res.ok) {
-        state.user.balance = res.balance;
-        renderUser();
-        showToast(tr("t_ok_rent"));
-        openMyRentals();
+    // --- RENTAL STATUS MODAL (PROCESSING -> SUCCESS / ERROR) ---
+    function openRentSheet(mode, errMsg = "") {
+      const it = state.detailItem;
+      const cat = (it && it._cat) || "gifts";
+      const imgUrl = it ? getGiftImage(it, cat) : null;
+      const itemName = (it && (it.name || it.address.slice(0, 12))) || "NFT";
+      const meta = `${state.detailDays} ${tr("days_word")} • $${Number(state.detailTotalUsd || 0).toFixed(2)}`;
+
+      document.getElementById("rentSheetThumb").innerHTML = imgUrl
+        ? `<img src="${imgUrl}" alt="" />`
+        : `<svg width="20" height="20" viewBox="0 0 24 24" fill="#38bdf8"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 0 0-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.74-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>`;
+      document.getElementById("rentSheetName").textContent = itemName;
+      document.getElementById("rentSheetMeta").textContent = meta;
+
+      const iconEl = document.getElementById("rentSheetIcon");
+      const titleEl = document.getElementById("rentSheetTitle");
+      const descEl = document.getElementById("rentSheetDesc");
+      const actEl = document.getElementById("rentSheetActions");
+
+      if (mode === "processing") {
+        iconEl.innerHTML = `<div class="ring-spin"></div>`;
+        titleEl.textContent = tr("rent_proc_title");
+        titleEl.style.color = "#f0f9ff";
+        descEl.textContent = tr("rent_proc_desc");
+        actEl.innerHTML = "";
+      } else if (mode === "success") {
+        iconEl.innerHTML = `<div class="status-icon ok"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>`;
+        titleEl.textContent = tr("rent_ok_title");
+        titleEl.style.color = "#c4f82a";
+        descEl.textContent = tr("rent_ok_desc");
+        actEl.innerHTML = `
+          <div class="grid-2">
+            <button class="btn btn-lime" style="padding:12px;" onclick="closeRentSheet(); openMyRentals();">${tr("go_my_rentals")}</button>
+            <button class="btn btn-ghost" onclick="closeRentSheet()">${tr("close_btn")}</button>
+          </div>`;
       } else {
-        showToast(res.error || tr("t_err_generic"));
+        iconEl.innerHTML = `<div class="status-icon err"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div>`;
+        titleEl.textContent = tr("rent_err_title");
+        titleEl.style.color = "#f87171";
+        descEl.textContent = errMsg || tr("t_err_generic");
+        actEl.innerHTML = `
+          <div class="grid-2">
+            <button class="btn btn-primary" onclick="confirmDetailRent()">${tr("try_again")}</button>
+            <button class="btn btn-ghost" onclick="closeRentSheet()">${tr("close_btn")}</button>
+          </div>`;
+      }
+
+      document.getElementById("rentSheet").classList.add("open");
+    }
+
+    function closeRentSheet() {
+      document.getElementById("rentSheet").classList.remove("open");
+    }
+
+    async function confirmDetailRent() {
+      if (!state.detailItem || state.rentSubmitting) return;
+      state.rentSubmitting = true;
+      const rentBtn = document.getElementById("rentNowBtn");
+      if (rentBtn) rentBtn.disabled = true;
+      openRentSheet("processing");
+      try {
+        const res = await api("/api/order/rental", {
+          method: "POST",
+          body: JSON.stringify({ address: state.detailItem.address, days: state.detailDays })
+        });
+        if (res.ok) {
+          state.user.balance = res.balance;
+          renderUser();
+          openRentSheet("success");
+          loadMe();
+        } else {
+          openRentSheet("error", res.error || tr("t_err_generic"));
+        }
+      } catch (e) {
+        openRentSheet("error", tr("t_err_generic"));
+      } finally {
+        state.rentSubmitting = false;
+        if (rentBtn) rentBtn.disabled = false;
       }
     }
 
