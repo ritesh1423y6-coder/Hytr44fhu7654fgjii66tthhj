@@ -195,12 +195,13 @@ def btn(
 # ==========================================
 http_session: aiohttp.ClientSession = None
 _cached_ton_rate = {"val": TON_USD_RATE, "ts": 0.0}
-_api_semaphore = asyncio.Semaphore(40)
+_api_semaphore = asyncio.Semaphore(80)
 _api_cache: dict[str, tuple[float, dict]] = {}
 _inflight_reqs: dict[str, asyncio.Task] = {}
 _user_locks: dict[int, asyncio.Lock] = {}
+_busy_inputs: set[int] = set()
 _bad_log_chats: set[int] = set()
-log_queue: asyncio.Queue = asyncio.Queue(maxsize=500)
+log_queue: asyncio.Queue = asyncio.Queue(maxsize=1000)
 MAINTENANCE_MODE = False
 
 
@@ -215,7 +216,7 @@ def get_user_lock(uid: int) -> asyncio.Lock:
 async def get_http_session() -> aiohttp.ClientSession:
     global http_session
     if http_session is None or http_session.closed:
-        connector = aiohttp.TCPConnector(limit=200, keepalive_timeout=30)
+        connector = aiohttp.TCPConnector(limit=300, limit_per_host=100, keepalive_timeout=30)
         http_session = aiohttp.ClientSession(connector=connector)
     return http_session
 
@@ -353,6 +354,7 @@ mongo_client = MongoClient(
     MONGO_URI,
     tls=True,
     tlsCAFile=certifi.where(),
+    maxPoolSize=100,
     serverSelectionTimeoutMS=15000,
 )
 db = mongo_client["stars_store_bot"]
@@ -381,6 +383,7 @@ bot = Client(
     api_hash=API_HASH,
     bot_token=BOT_TOKEN,
     in_memory=True,
+    workers=32,
 )
 
 
@@ -2629,192 +2632,211 @@ async def cb_handler(client, cb: CallbackQuery):
 
 
 async def text_handler(client, message: Message):
-    fu, uid = message.from_user, message.from_user.id
+    fu = message.from_user
+    if not fu:
+        return
+    uid = fu.id
+
+    # Ignore rapid-fire duplicate messages while the first one is being processed
+    if uid in _busy_inputs:
+        return
+
     if MAINTENANCE_MODE and uid not in OWNER_IDS:
         u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
         return await send_ui(message.chat.id, t_u(u, "maintenance_msg"))
+
     st = user_states.get(uid)
     if not st:
         return
-    step = st["step"]
 
-    # --- BROADCAST INPUTS ---
-    if uid in OWNER_IDS and step in ("BC_TEXT", "BC_IMAGE", "BC_BUTTONS"):
-        draft = bc_drafts.setdefault(uid, {"text": None, "photo": None, "buttons": []})
-        if step == "BC_IMAGE" and message.photo:
-            draft["photo"] = message.photo.file_id
-            user_states.pop(uid, None)
-            return await send_ui(message.chat.id, f"{pe('confirm')} Image saved!", bc_panel_kb())
-        if step == "BC_TEXT" and message.text:
-            draft["text"] = message.text.html
-            user_states.pop(uid, None)
-            return await send_ui(message.chat.id, f"{pe('confirm')} Message saved!", bc_panel_kb())
-        if step == "BC_BUTTONS" and message.text:
-            btns = []
-            for line in message.text.splitlines():
-                if "-" in line:
-                    label, url = [x.strip() for x in line.split("-", 1)]
-                    if label and url.startswith(("http://", "https://")):
-                        btns.append({"text": label, "url": url})
-            draft["buttons"] = btns
-            user_states.pop(uid, None)
-            return await send_ui(message.chat.id, f"{pe('confirm')} {len(btns)} button(s) saved!", bc_panel_kb())
-        return
+    _busy_inputs.add(uid)
+    try:
+        step = st["step"]
 
-    if not message.text:
-        return
-    u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
-    txt = message.text.strip()
-
-    if step == "TONCONNECT_URL":
-        rid = int(st["rental_id"])
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        if not txt.startswith("tc://"):
-            return await send_ui(message.chat.id, t_u(u, "tonconnect_invalid"), cancel_tc_kb(u))
-        res = await tonconnect_rental_api(rid, txt)
-        if res.get("ok"):
-            d = res.get("data") or {}
-            detail = html.escape(str(d.get("detail") or "OK"))
-            caption = t_u(u, "tonconnect_ok", rid=rid, connected=d.get("connected", True), detail=detail)
-            await send_media_slot("connectapr.mp4", message.chat.id, caption, back_kb(u, "my_rentals"))
+        # --- BROADCAST INPUTS ---
+        if uid in OWNER_IDS and step in ("BC_TEXT", "BC_IMAGE", "BC_BUTTONS"):
+            draft = bc_drafts.setdefault(uid, {"text": None, "photo": None, "buttons": []})
+            if step == "BC_IMAGE" and message.photo:
+                draft["photo"] = message.photo.file_id
+                user_states.pop(uid, None)
+                return await send_ui(message.chat.id, f"{pe('confirm')} Image saved!", bc_panel_kb())
+            if step == "BC_TEXT" and message.text:
+                draft["text"] = message.text.html
+                user_states.pop(uid, None)
+                return await send_ui(message.chat.id, f"{pe('confirm')} Message saved!", bc_panel_kb())
+            if step == "BC_BUTTONS" and message.text:
+                btns = []
+                for line in message.text.splitlines():
+                    if "-" in line:
+                        label, url = [x.strip() for x in line.split("-", 1)]
+                        if label and url.startswith(("http://", "https://")):
+                            btns.append({"text": label, "url": url})
+                draft["buttons"] = btns
+                user_states.pop(uid, None)
+                return await send_ui(message.chat.id, f"{pe('confirm')} {len(btns)} button(s) saved!", bc_panel_kb())
             return
-        await send_ui(message.chat.id, t_u(u, "tonconnect_fail", err=html.escape(str(res.get("error") or "Request failed"))), cancel_tc_kb(u))
-        return
 
-    if step == "RENT_DAYS":
-        min_d = int(st.get("min_days", 1))
-        max_d = int(st.get("max_days", 30))
-        if not txt.isdigit() or not (min_d <= int(txt) <= max_d):
-            err_txt = (
-                f"{pe('warn')} Введите число от <code>{min_d}</code> до <code>{max_d}</code>:"
-                if u.get("lang") == "ru"
-                else f"{pe('warn')} Enter a valid number of days between <code>{min_d}</code> and <code>{max_d}</code>:"
-            )
-            return await send_ui(message.chat.id, err_txt, back_kb(u, "menu_rentals:home"))
-        days = int(txt)
-        addr = st["address"]
-        name = st["name"]
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        q_res = await get_rental_quote_api(addr, days, kind="rent")
-        if not q_res.get("ok"):
-            return await send_ui(message.chat.id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
-        quote = (q_res.get("data") or {}).get("quote") or {}
-        raw_usd = quote.get("total_usd") or quote.get("price_usd")
-        if raw_usd is None and quote.get("total_ton") is not None:
-            raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
-        provider_cost = float(raw_usd or 0.0)
-        cost = apply_rental_markup(provider_cost)
-        pending_orders[uid] = {
-            "type": "rental",
-            "address": addr,
-            "name": quote.get("name") or name,
-            "days": days,
-            "cost": cost,
-            "provider_cost": provider_cost,
-            "chat_id": message.chat.id,
-            "msg_id": None,
-            "processing": False,
-        }
-        save_user_session_bg(uid)
-        return await render_order_summary(uid, message.chat.id)
+        if not message.text:
+            return
+        u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+        txt = message.text.strip()
 
-    if step == "STARS_QTY":
-        if not txt.isdigit() or not (50 <= int(txt) <= 1000000):
-            return await send_ui(message.chat.id, t_u(u, "invalid_stars"), back_kb(u))
-        qty = int(txt)
-        cost = round((qty / 50.0) * PRICE_PER_50_STARS, 2)
-        user_states[uid] = {"step": "RECIPIENT", "type": "stars", "qty_or_months": qty, "cost": cost}
-        save_user_session_bg(uid)
-        return await send_ui(message.chat.id, t_u(u, "ask_recipient"), [[btn(t_u(u, "btn_myself"), callback_data="recipient_self", style="success", emoji_key="self")], [btn(t_u(u, "btn_back"), callback_data="menu_stars", emoji_key="back")]])
-
-    if step == "RECIPIENT":
-        uname = txt.lstrip("@").split("/")[-1].strip()
-        if not uname or " " in uname:
-            return await send_ui(message.chat.id, t_u(u, "no_username"), back_kb(u))
-        rec_res = await check_recipient(uname, kind=st["type"])
-        if not rec_res.get("ok"):
-            return await send_ui(message.chat.id, f"{pe('warn')} <code>{html.escape(str(rec_res.get('error')))}</code>", back_kb(u))
-        pending_orders[uid] = {"type": st["type"], "qty_or_months": st["qty_or_months"], "recipient": uname, "cost": st["cost"], "chat_id": message.chat.id, "msg_id": None, "processing": False}
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        return await render_order_summary(uid, message.chat.id)
-
-    if step == "DONATE_AMT":
-        try:
-            amt = round(float(txt), 2)
-            assert amt > 0
-        except Exception:
-            return await send_ui(message.chat.id, t_u(u, "donate_ask", bal=float(u.get("balance", 0.0))), back_kb(u))
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        bal = float(u.get("balance", 0.0))
-        if bal + 1e-6 < amt:
-            return await send_ui(message.chat.id, t_u(u, "donate_low", bal=bal), back_kb(u))
-        return await send_ui(message.chat.id, t_u(u, "donate_confirm", amt=amt, bal=bal), [[btn(t_u(u, "btn_donate"), callback_data=f"donate_go:{amt}", style="success", emoji_key="donate"), btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")]])
-    if step == "SUPPORT_MSG":
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        notify_owners(f"{pe('support')} <b>Ticket</b> from {plain_name(u.get('name'))} (<code>{uid}</code>):\n{html.escape(txt)}", [[btn("Reply", callback_data=f"reply_ticket:{uid}", style="primary", emoji_key="support")]])
-        return await send_ui(message.chat.id, t_u(u, "support_sent"), back_kb(u))
-    if step == "OWNER_REPLY_TICKET" and uid in OWNER_IDS:
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        await send_ui(st["target_uid"], f"{pe('support')} <b>Support Reply:</b>\n\n{html.escape(txt)}")
-        return await send_ui(message.chat.id, f"{pe('confirm')} Sent.")
-    if step == "RAIN_BLOCK_USER":
-        uname = txt.lstrip("@").strip().lower()
-        asyncio.create_task(asyncio.to_thread(users_col.update_one, {"_id": uid}, {"$addToSet": {"rain_blocked": uname}}))
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        return await send_ui(message.chat.id, t_u(u, "rain_blocked", u=uname), back_kb(u, "set_rain"))
-    if step == "XROCKET_AMT":
-        if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
+        if step == "TONCONNECT_URL":
+            rid = int(st["rental_id"])
             user_states.pop(uid, None)
             save_user_session_bg(uid)
-            return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
-        if not re.fullmatch(r"\d+(?:[.,]\d{1,2})?", txt):
-            return await send_ui(message.chat.id, t_u(u, "xrocket_invalid_num"), back_kb(u, "menu_wallet"))
-        amt = round(float(txt.replace(",", ".")), 2)
-        if amt < MIN_DEPOSIT_USD or amt > 5000:
-            return await send_ui(message.chat.id, f"{pe('warn')} Minimum deposit is <code>${MIN_DEPOSIT_USD:.2f}</code> (max <code>$5,000</code>).", back_kb(u, "menu_wallet"))
-        user_states.pop(uid, None)
-        save_user_session_bg(uid)
-        try:
-            net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
-            session = await get_http_session()
-            headers = {
-                "Authorization": f"Bearer {XROCKET_API_KEY}",
-                "Content-Type": "application/json",
-                "Accept": "application/json",
+            if not txt.startswith("tc://"):
+                return await send_ui(message.chat.id, t_u(u, "tonconnect_invalid"), cancel_tc_kb(u))
+            res = await tonconnect_rental_api(rid, txt)
+            if res.get("ok"):
+                d = res.get("data") or {}
+                detail = html.escape(str(d.get("detail") or "OK"))
+                caption = t_u(u, "tonconnect_ok", rid=rid, connected=d.get("connected", True), detail=detail)
+                await send_media_slot("connectapr.mp4", message.chat.id, caption, back_kb(u, "my_rentals"))
+                return
+            await send_ui(message.chat.id, t_u(u, "tonconnect_fail", err=html.escape(str(res.get("error") or "Request failed"))), cancel_tc_kb(u))
+            return
+
+        if step == "RENT_DAYS":
+            min_d = int(st.get("min_days", 1))
+            max_d = int(st.get("max_days", 30))
+            if not txt.isdigit() or not (min_d <= int(txt) <= max_d):
+                err_txt = (
+                    f"{pe('warn')} Введите число от <code>{min_d}</code> до <code>{max_d}</code>:"
+                    if u.get("lang") == "ru"
+                    else f"{pe('warn')} Enter a valid number of days between <code>{min_d}</code> and <code>{max_d}</code>:"
+                )
+                return await send_ui(message.chat.id, err_txt, back_kb(u, "menu_rentals:home"))
+            days = int(txt)
+            addr = st["address"]
+            name = st["name"]
+            # Pop immediately before any network await so extra messages are never picked up
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            q_res = await get_rental_quote_api(addr, days, kind="rent")
+            if not q_res.get("ok"):
+                return await send_ui(message.chat.id, f"{pe('reject')} Quote error: <code>{html.escape(str(q_res.get('error')))}</code>", back_kb(u, "menu_rentals:home"))
+            quote = (q_res.get("data") or {}).get("quote") or {}
+            raw_usd = quote.get("total_usd") or quote.get("price_usd")
+            if raw_usd is None and quote.get("total_ton") is not None:
+                raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
+            provider_cost = float(raw_usd or 0.0)
+            cost = apply_rental_markup(provider_cost)
+            pending_orders[uid] = {
+                "type": "rental",
+                "address": addr,
+                "name": quote.get("name") or name,
+                "days": days,
+                "cost": cost,
+                "provider_cost": provider_cost,
+                "chat_id": message.chat.id,
+                "msg_id": None,
+                "processing": False,
             }
-            payload = {
-                "priceAmount": str(amt),
-                "priceCurrency": "USDT",
-                "payCurrencies": ["USDT"],
-                "description": f"Deposit for Smug Market ({uid})",
-            }
-            async with session.post(f"{XROCKET_BASE_URL}/invoices", headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
-                res = await r.json()
-                inv_id = str(res.get("id") or res.get("data", {}).get("id") or "")
-                links = res.get("links") or {}
-                inv_link = links.get("telegramBotLink") or links.get("webLink") or res.get("link") or res.get("payUrl") or ""
-                if r.status in (200, 201) and inv_id and inv_link:
-                    await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv_id, "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
-                    return await send_ui(
-                        message.chat.id,
-                        f"{pe('rocket')} <b>xRocket Deposit Invoice</b>\n\n"
-                        f"• <b>Pay Amount:</b> <code>${amt:.2f} USDT</code>\n"
-                        f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> <code>${amt - net_usd:.2f}</code>\n"
-                        f"• <b>You Receive:</b> <code>${net_usd:.2f}</code>\n\n"
-                        f"Tap <b>Pay</b> below to complete your deposit:",
-                        [[btn(f"Pay ${amt:.2f}", url=inv_link, style="success", emoji_key="rocket")],
-                         [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]],
-                    )
-                return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(res))}</code>", back_kb(u, "menu_wallet"))
-        except Exception as e:
-            return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(e))}</code>", back_kb(u, "menu_wallet"))
+            save_user_session_bg(uid)
+            return await render_order_summary(uid, message.chat.id)
+
+        if step == "STARS_QTY":
+            if not txt.isdigit() or not (50 <= int(txt) <= 1000000):
+                return await send_ui(message.chat.id, t_u(u, "invalid_stars"), back_kb(u))
+            qty = int(txt)
+            cost = round((qty / 50.0) * PRICE_PER_50_STARS, 2)
+            user_states[uid] = {"step": "RECIPIENT", "type": "stars", "qty_or_months": qty, "cost": cost}
+            save_user_session_bg(uid)
+            return await send_ui(message.chat.id, t_u(u, "ask_recipient"), [[btn(t_u(u, "btn_myself"), callback_data="recipient_self", style="success", emoji_key="self")], [btn(t_u(u, "btn_back"), callback_data="menu_stars", emoji_key="back")]])
+
+        if step == "RECIPIENT":
+            uname = txt.lstrip("@").split("/")[-1].strip()
+            if not uname or " " in uname:
+                return await send_ui(message.chat.id, t_u(u, "no_username"), back_kb(u))
+            rec_res = await check_recipient(uname, kind=st["type"])
+            if not rec_res.get("ok"):
+                return await send_ui(message.chat.id, f"{pe('warn')} <code>{html.escape(str(rec_res.get('error')))}</code>", back_kb(u))
+            pending_orders[uid] = {"type": st["type"], "qty_or_months": st["qty_or_months"], "recipient": uname, "cost": st["cost"], "chat_id": message.chat.id, "msg_id": None, "processing": False}
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            return await render_order_summary(uid, message.chat.id)
+
+        if step == "DONATE_AMT":
+            try:
+                amt = round(float(txt), 2)
+                assert amt > 0
+            except Exception:
+                return await send_ui(message.chat.id, t_u(u, "donate_ask", bal=float(u.get("balance", 0.0))), back_kb(u))
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            bal = float(u.get("balance", 0.0))
+            if bal + 1e-6 < amt:
+                return await send_ui(message.chat.id, t_u(u, "donate_low", bal=bal), back_kb(u))
+            return await send_ui(message.chat.id, t_u(u, "donate_confirm", amt=amt, bal=bal), [[btn(t_u(u, "btn_donate"), callback_data=f"donate_go:{amt}", style="success", emoji_key="donate"), btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")]])
+
+        if step == "SUPPORT_MSG":
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            notify_owners(f"{pe('support')} <b>Ticket</b> from {plain_name(u.get('name'))} (<code>{uid}</code>):\n{html.escape(txt)}", [[btn("Reply", callback_data=f"reply_ticket:{uid}", style="primary", emoji_key="support")]])
+            return await send_ui(message.chat.id, t_u(u, "support_sent"), back_kb(u))
+
+        if step == "OWNER_REPLY_TICKET" and uid in OWNER_IDS:
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            await send_ui(st["target_uid"], f"{pe('support')} <b>Support Reply:</b>\n\n{html.escape(txt)}")
+            return await send_ui(message.chat.id, f"{pe('confirm')} Sent.")
+
+        if step == "RAIN_BLOCK_USER":
+            uname = txt.lstrip("@").strip().lower()
+            asyncio.create_task(asyncio.to_thread(users_col.update_one, {"_id": uid}, {"$addToSet": {"rain_blocked": uname}}))
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            return await send_ui(message.chat.id, t_u(u, "rain_blocked", u=uname), back_kb(u, "set_rain"))
+
+        if step == "XROCKET_AMT":
+            if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
+                user_states.pop(uid, None)
+                save_user_session_bg(uid)
+                return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
+            if not re.fullmatch(r"\d+(?:[.,]\d{1,2})?", txt):
+                return await send_ui(message.chat.id, t_u(u, "xrocket_invalid_num"), back_kb(u, "menu_wallet"))
+            amt = round(float(txt.replace(",", ".")), 2)
+            if amt < MIN_DEPOSIT_USD or amt > 5000:
+                return await send_ui(message.chat.id, f"{pe('warn')} Minimum deposit is <code>${MIN_DEPOSIT_USD:.2f}</code> (max <code>$5,000</code>).", back_kb(u, "menu_wallet"))
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            try:
+                net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
+                session = await get_http_session()
+                headers = {
+                    "Authorization": f"Bearer {XROCKET_API_KEY}",
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                }
+                payload = {
+                    "priceAmount": str(amt),
+                    "priceCurrency": "USDT",
+                    "payCurrencies": ["USDT"],
+                    "description": f"Deposit for Smug Market ({uid})",
+                }
+                async with session.post(f"{XROCKET_BASE_URL}/invoices", headers=headers, json=payload, timeout=aiohttp.ClientTimeout(total=15)) as r:
+                    res = await r.json()
+                    inv_id = str(res.get("id") or res.get("data", {}).get("id") or "")
+                    links = res.get("links") or {}
+                    inv_link = links.get("telegramBotLink") or links.get("webLink") or res.get("link") or res.get("payUrl") or ""
+                    if r.status in (200, 201) and inv_id and inv_link:
+                        await asyncio.to_thread(xrocket_inv_col.insert_one, {"_id": inv_id, "uid": uid, "amount": amt, "status": "active", "ts": time.time()})
+                        return await send_ui(
+                            message.chat.id,
+                            f"{pe('rocket')} <b>xRocket Deposit Invoice</b>\n\n"
+                            f"• <b>Pay Amount:</b> <code>${amt:.2f} USDT</code>\n"
+                            f"• <b>Fee ({int(DEPOSIT_FEE_PERCENT)}%):</b> <code>${amt - net_usd:.2f}</code>\n"
+                            f"• <b>You Receive:</b> <code>${net_usd:.2f}</code>\n\n"
+                            f"Tap <b>Pay</b> below to complete your deposit:",
+                            [[btn(f"Pay ${amt:.2f}", url=inv_link, style="success", emoji_key="rocket")],
+                             [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]],
+                        )
+                    return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(res))}</code>", back_kb(u, "menu_wallet"))
+            except Exception as e:
+                return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(e))}</code>", back_kb(u, "menu_wallet"))
+    finally:
+        _busy_inputs.discard(uid)
 
 
 bot.add_handler(MessageHandler(maintenance_cmd, filters.command("maintenance") & filters.user(OWNER_IDS)))
