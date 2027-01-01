@@ -770,6 +770,50 @@ async def extend_rental_api(rental_id: int, days: int, max_price_usd: float = No
     return await reviveal_request("POST", f"/rentals/{int(rental_id)}/extend", payload=body, idempotency_key=idem)
 
 
+async def extend_rental_with_billing(uid: int, u: dict, rid: int, days: int, source: str = "Bot") -> dict:
+    """Strictly quote, check balance, deduct balance, then extend (refunds on API error)."""
+    days = max(int(days), 1)
+    r_info = await get_rental_api(rid)
+    if not r_info.get("ok"):
+        return {"ok": False, "error": r_info.get("error") or "Rental not found"}
+    rental = (r_info.get("data") or {}).get("rental") or {}
+    addr = str(rental.get("address") or "").strip()
+    item_name = str(rental.get("name") or f"Rental #{rid}")
+    if not addr:
+        return {"ok": False, "error": "Rental address not found"}
+
+    q_res = await get_rental_quote_api(addr, days, kind="extend")
+    if not q_res.get("ok"):
+        return {"ok": False, "error": q_res.get("error") or "Extend quote failed"}
+    quote = (q_res.get("data") or {}).get("quote") or {}
+    raw_usd = quote.get("total_usd") or quote.get("price_usd")
+    if raw_usd is None and quote.get("total_ton") is not None:
+        raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
+    provider_cost = float(raw_usd or 0.0)
+    if provider_cost <= 0:
+        return {"ok": False, "error": "Invalid extend quote price"}
+    cost = apply_rental_markup(provider_cost)
+
+    async with get_user_lock(uid):
+        if not await deduct_balance_async(uid, cost):
+            bal = float((user_cache.get(uid) or u).get("balance", 0.0))
+            return {"ok": False, "status_code": 402, "error": f"Insufficient balance! Need ${cost:.2f}, Balance: ${bal:.2f}"}
+        res = await extend_rental_api(rid, days, max_price_usd=provider_cost)
+        if res.get("ok"):
+            rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
+            inc_stat_bg("rentals_ok", 1)
+            record_order_event_bg("rental_extend", "completed", uid, item_name, cost, extra_id=rid)
+            notify_owner_tx("Rental Extended", u, f"<code>#{rid} {html.escape(item_name)}</code> (+{days}d)", cost, rem_bal, source=source)
+            return {"ok": True, "cost": cost, "balance": round(rem_bal, 2), "rental": (res.get("data") or {}).get("rental") or rental}
+
+        await add_balance_async(uid, cost)
+        inc_stat_bg("rentals_fail", 1)
+        inc_stat_bg("refund_count", 1)
+        record_order_event_bg("rental_extend", "refunded", uid, item_name, cost, extra_id=rid, error=str(res.get("error")))
+        notify_owners(format_owner_error("Rental Extend Failed & Refunded", display_name(u), uid, item_name, f"Extend #{rid} (+{days}d)", cost, res))
+        return {"ok": False, "error": res.get("error") or "Extend failed"}
+
+
 async def tonconnect_rental_api(rental_id: int, tc_url: str) -> dict:
     res = await reviveal_request("POST", f"/rentals/{int(rental_id)}/tonconnect", payload={"tonconnect_url": tc_url.strip()})
     if not res.get("ok"):
@@ -1092,6 +1136,32 @@ def notify_owners(text: str, keyboard: list = None):
             asyncio.create_task(send_ui(oid, text, keyboard))
 
 
+def notify_owner_tx(
+    title: str,
+    u_doc: dict,
+    item_desc: str,
+    amount_usd: float,
+    remaining_bal: float,
+    is_credit: bool = False,
+    source: str = "Bot",
+):
+    uid = int(u_doc.get("_id", 0))
+    uname = (u_doc.get("username") or "").lstrip("@").strip()
+    uname_str = f"@{html.escape(uname)}" if uname else "no username"
+    name_str = plain_name(u_doc.get("name"))
+    amt_label = "Balance Credited" if is_credit else "Balance Deducted"
+    sign = "+" if is_credit else "-"
+    icon = pe("deposit") if is_credit else pe("confirm")
+    text = (
+        f"{icon} <b>{html.escape(title)}</b> ({html.escape(source)})\n\n"
+        f"• <b>User:</b> {name_str} ({uname_str} | <code>{uid}</code>)\n"
+        f"• <b>Item:</b> {item_desc}\n"
+        f"• <b>{amt_label}:</b> <code>{sign}${float(amount_usd):.2f}</code>\n"
+        f"• <b>Remaining Balance:</b> <code>${float(remaining_bal):.2f}</code>"
+    )
+    notify_owners(text)
+
+
 # ==========================================
 #        KEYBOARDS & ORDER SUMMARY
 # ==========================================
@@ -1260,7 +1330,7 @@ async def ton_deposit_watcher():
                             if credited_uid and gross_usd > 0:
                                 await asyncio.to_thread(tx_col.insert_one, {"_id": ev_id, "uid": credited_uid, "ts": time.time()})
                                 net_usd = round(gross_usd * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 4)
-                                await add_balance_async(credited_uid, net_usd)
+                                new_bal = await add_balance_async(credited_uid, net_usd)
                                 inc_stat_bg("total_deposits_usd", net_usd)
                                 inc_stat_bg("deposit_count", 1)
                                 u_doc = await get_user_async(credited_uid)
@@ -1272,6 +1342,7 @@ async def ton_deposit_watcher():
                                     f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
                                 )
                                 send_log(f"{pe('deposit')} <b>Tonkeeper Deposit</b>\n{display_name(u_doc)} deposited <code>${net_usd:.2f}</code> ({asset_label})")
+                                notify_owner_tx("Deposit Credited", u_doc, f"<code>{html.escape(asset_label)}</code>", net_usd, new_bal, is_credit=True, source="Tonkeeper")
                                 p_ord = pending_orders.get(credited_uid)
                                 if p_ord:
                                     await render_order_summary(credited_uid, p_ord.get("chat_id", credited_uid), p_ord.get("msg_id"))
@@ -1311,7 +1382,7 @@ async def xrocket_deposit_watcher():
                             await asyncio.to_thread(xrocket_inv_col.update_one, {"_id": inv_id}, {"$set": {"status": "paid"}})
                             uid, amt = int(inv["uid"]), float(inv["amount"])
                             net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 4)
-                            await add_balance_async(uid, net_usd)
+                            new_bal = await add_balance_async(uid, net_usd)
                             inc_stat_bg("total_deposits_usd", net_usd)
                             inc_stat_bg("deposit_count", 1)
                             u_doc = await get_user_async(uid)
@@ -1323,6 +1394,7 @@ async def xrocket_deposit_watcher():
                                 f"• <b>Credited:</b> <code>${net_usd:.2f}</code>",
                             )
                             send_log(f"{pe('deposit')} <b>xRocket Deposit</b>\n{display_name(u_doc)} deposited <code>${net_usd:.2f}</code>")
+                            notify_owner_tx("Deposit Credited", u_doc, f"<code>${amt:.2f} USDT</code> (5% fee)", net_usd, new_bal, is_credit=True, source="xRocket")
         except Exception as e:
             print(f"xRocket Watcher Error: {e}")
         await asyncio.sleep(5)
@@ -1529,10 +1601,12 @@ async def web_order_stars(request: web.Request):
             return web.json_response({"ok": False, "error": "Insufficient balance"}, status=402)
         res = await buy_stars_api(target, qty, reference=f"web-{uid}")
         if res.get("ok"):
+            rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
             inc_stat_bg("stars_ok", qty)
             record_order_event_bg("stars", "completed", uid, target, cost)
             send_order_log(u, f"{qty} {pe('star')} Stars", cost)
-            return web.json_response({"ok": True, "cost": cost, "balance": round(float(user_cache[uid]["balance"]), 2)})
+            notify_owner_tx("Stars Purchased", u, f"<code>{qty} Stars</code> → <code>@{html.escape(target)}</code>", cost, rem_bal, source="Web App")
+            return web.json_response({"ok": True, "cost": cost, "balance": round(rem_bal, 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("stars_fail", 1)
         inc_stat_bg("refund_count", 1)
@@ -1558,10 +1632,12 @@ async def web_order_premium(request: web.Request):
             return web.json_response({"ok": False, "error": "Insufficient balance"}, status=402)
         res = await buy_premium_api(target, months, reference=f"web-{uid}")
         if res.get("ok"):
+            rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
             inc_stat_bg("premium_ok", 1)
             record_order_event_bg("premium", "completed", uid, target, cost)
             send_order_log(u, f"Premium ({months}m)", cost)
-            return web.json_response({"ok": True, "cost": cost, "balance": round(float(user_cache[uid]["balance"]), 2)})
+            notify_owner_tx("Premium Purchased", u, f"<code>Premium {months} Months</code> → <code>@{html.escape(target)}</code>", cost, rem_bal, source="Web App")
+            return web.json_response({"ok": True, "cost": cost, "balance": round(rem_bal, 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("premium_fail", 1)
         inc_stat_bg("refund_count", 1)
@@ -1577,14 +1653,19 @@ async def web_order_rental(request: web.Request):
         return web.json_response({"ok": False, "error": t_u(u, "locked_plain")}, status=403)
     body = await request.json()
     addr = str(body.get("address", "")).strip()
-    days = max(int(body.get("days", 2)), 1)
+    days = max(int(body.get("days", 1)), 1)
     if not addr:
         return web.json_response({"ok": False, "error": "Missing address"}, status=400)
     q_res = await get_rental_quote_api(addr, days, kind="rent")
     if not q_res.get("ok"):
         return web.json_response({"ok": False, "error": q_res.get("error", "Quote failed")}, status=400)
     quote = (q_res.get("data") or {}).get("quote") or {}
-    provider_cost = float(quote.get("total_usd") or 0.0)
+    raw_usd = quote.get("total_usd") or quote.get("price_usd")
+    if raw_usd is None and quote.get("total_ton") is not None:
+        raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
+    provider_cost = float(raw_usd or 0.0)
+    if provider_cost <= 0:
+        return web.json_response({"ok": False, "error": "Invalid quote price"}, status=400)
     cost = apply_rental_markup(provider_cost)
     gift_name = quote.get("name") or "Gift Rental"
     uid = int(u["_id"])
@@ -1593,6 +1674,7 @@ async def web_order_rental(request: web.Request):
             return web.json_response({"ok": False, "error": "Insufficient balance"}, status=402)
         res = await create_rental_api(addr, days, max_price_usd=provider_cost, reference=f"web-{uid}")
         if res.get("ok"):
+            rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
             inc_stat_bg("rentals_ok", 1)
             rental_obj = res.get("rental") or {}
             rid = rental_obj.get("id")
@@ -1608,7 +1690,8 @@ async def web_order_rental(request: web.Request):
                 kb,
             ))
             send_rental_log(u, log_name, days, build_nft_link_from_name(log_name))
-            return web.json_response({"ok": True, "rental": rental_obj, "balance": round(float(user_cache[uid]["balance"]), 2)})
+            notify_owner_tx("Rental Purchased", u, f"<code>{html.escape(str(log_name))}</code> ({days}d)", cost, rem_bal, source="Web App")
+            return web.json_response({"ok": True, "rental": rental_obj, "balance": round(rem_bal, 2)})
         await add_balance_async(uid, cost)
         inc_stat_bg("rentals_fail", 1)
         inc_stat_bg("refund_count", 1)
@@ -1625,8 +1708,9 @@ async def web_rental_extend(request: web.Request):
     rid = int(request.match_info["id"])
     body = await request.json()
     days = max(int(body.get("days", 2)), 1)
-    res = await extend_rental_api(rid, days)
-    return web.json_response(res)
+    res = await extend_rental_with_billing(int(u["_id"]), u, rid, days, source="Web App")
+    status_code = res.pop("status_code", 200 if res.get("ok") else 400)
+    return web.json_response(res, status=status_code)
 
 
 async def web_rental_tonconnect(request: web.Request):
@@ -2064,6 +2148,9 @@ async def rain_cmd(client, message: Message):
                 fail_details.append(f"@{w['username']}: {res.get('error')}")
         if delivered_stars > 0:
             asyncio.create_task(asyncio.to_thread(rain_lb_col.update_one, {"chat_id": message.chat.id, "user_id": uid}, {"$inc": {"total_stars": delivered_stars}}, True))
+            actual_spent = round((delivered_stars / 50.0) * PRICE_PER_50_STARS, 2)
+            rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
+            notify_owner_tx("Stars Rain Purchased", u, f"<code>{delivered_stars} Stars</code> ({winners_count} winners)", actual_spent, rem_bal, source="Group Rain")
         caption = f"{pe('rain')} <b>STARS RAIN!</b>\n<b>Rainer:</b> {display_name(u)}\n\n" + "\n".join(winner_lines)
         await send_media_slot("rain.mp4", message.chat.id, caption, reply_to_message_id=message.id)
         if fail_details:
@@ -2234,10 +2321,12 @@ async def cb_handler(client, cb: CallbackQuery):
                 await edit_inline_ui(imid, f"⭐ <b>Processing {qty} Stars → @{html.escape(target)}...</b>\n<i>Please wait — Fragment delivery may take 5–10 minutes.</i>", [])
                 res = await buy_stars_api(target, qty, reference=f"inl-{uid}")
                 if res.get("ok"):
+                    rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
                     inc_stat_bg("stars_ok", qty)
                     record_order_event_bg("stars", "completed", uid, target, cost)
                     await edit_inline_ui(imid, f"✅ <b>Stars Delivered!</b>\n• <b>Recipient:</b> <code>@{html.escape(target)}</code>\n• <b>Amount:</b> <code>{qty} Stars</code>\n• <b>Paid:</b> <code>${cost:.2f}</code>", [])
                     send_order_log(u, f"{qty} {pe('star')} Stars", cost)
+                    notify_owner_tx("Inline Stars Purchased", u, f"<code>{qty} Stars</code> → <code>@{html.escape(target)}</code>", cost, rem_bal, source="Inline")
                 else:
                     await add_balance_async(uid, cost)
                     inc_stat_bg("stars_fail", 1)
@@ -2478,9 +2567,13 @@ async def cb_handler(client, cb: CallbackQuery):
         if u.get("locked"):
             return await edit_ui(chat_id, msg_id, t_u(u, "locked_msg"), back_kb(u))
         _, rid_s, days_s = data.split(":")
-        res = await extend_rental_api(int(rid_s), int(days_s))
+        res = await extend_rental_with_billing(uid, u, int(rid_s), int(days_s), source="Bot")
         if res.get("ok"):
-            msg = f"{pe('confirm')} Продлено #{rid_s}!" if u.get("lang") == "ru" else f"{pe('confirm')} Extended #{rid_s}!"
+            msg = (
+                f"{pe('confirm')} Продлено #{rid_s} (+{days_s}д)! Списано: <code>${res['cost']:.2f}</code>"
+                if u.get("lang") == "ru"
+                else f"{pe('confirm')} Extended #{rid_s} (+{days_s}d)! Paid: <code>${res['cost']:.2f}</code>"
+            )
         else:
             msg = f"{pe('reject')} {html.escape(str(res.get('error')))}"
         return await edit_ui(chat_id, msg_id, msg, back_kb(u, "my_rentals"))
@@ -2517,7 +2610,7 @@ async def cb_handler(client, cb: CallbackQuery):
             order["processing"] = True
             save_user_session_bg(uid)
             cost = float(order["cost"])
-            if not await deduct_balance_async(uid, cost):
+            if cost <= 0 or not await deduct_balance_async(uid, cost):
                 order["processing"] = False
                 save_user_session_bg(uid)
                 return await render_order_summary(uid, chat_id, msg_id)
@@ -2547,6 +2640,7 @@ async def cb_handler(client, cb: CallbackQuery):
             save_user_session_bg(uid)
 
             if res.get("ok"):
+                rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
                 inc_stat_bg(stat_ok, int(order["qty_or_months"]) if order["type"] == "stars" else 1)
                 rid = ((res.get("rental") or {}).get("id"))
                 kb = (
@@ -2559,10 +2653,13 @@ async def cb_handler(client, cb: CallbackQuery):
                 record_order_event_bg(order["type"], "completed", uid, log_target, cost, extra_id=rid)
                 if order["type"] == "rental":
                     send_rental_log(u, log_target, order["days"], build_nft_link_from_name(log_target))
+                    notify_owner_tx("Rental Purchased", u, f"<code>{html.escape(str(log_target))}</code> ({order['days']}d)", cost, rem_bal, source="Bot")
                 elif order["type"] == "stars":
                     send_order_log(u, f"{order['qty_or_months']} {pe('star')} Stars", cost)
+                    notify_owner_tx("Stars Purchased", u, f"<code>{order['qty_or_months']} Stars</code> → <code>@{html.escape(str(log_target))}</code>", cost, rem_bal, source="Bot")
                 else:
                     send_order_log(u, f"Premium ({order['qty_or_months']}m)", cost)
+                    notify_owner_tx("Premium Purchased", u, f"<code>Premium {order['qty_or_months']} Months</code> → <code>@{html.escape(str(log_target))}</code>", cost, rem_bal, source="Bot")
             else:
                 await add_balance_async(uid, cost)
                 inc_stat_bg(stat_fail, 1)
@@ -2608,6 +2705,8 @@ async def cb_handler(client, cb: CallbackQuery):
         amt = float(data.split(":")[1])
         if not await deduct_balance_async(uid, amt):
             return await edit_ui(chat_id, msg_id, t_u(u, "donate_low", bal=float(u.get("balance", 0.0))), back_kb(u))
+        rem_bal = float((user_cache.get(uid) or u).get("balance", 0.0))
+        notify_owner_tx("Donation Received", u, "Bot Donation", amt, rem_bal, source="Bot")
         return await edit_ui(chat_id, msg_id, t_u(u, "donate_done", amt=amt), back_kb(u))
     if data == "menu_settings":
         return await edit_ui(chat_id, msg_id, t_u(u, "settings_menu", anon_st="ON" if u.get("anonymous") else "OFF"), settings_kb(u))
@@ -2721,6 +2820,8 @@ async def text_handler(client, message: Message):
             if raw_usd is None and quote.get("total_ton") is not None:
                 raw_usd = float(quote["total_ton"]) * (await fetch_ton_usd_rate())
             provider_cost = float(raw_usd or 0.0)
+            if provider_cost <= 0:
+                return await send_ui(message.chat.id, f"{pe('reject')} Invalid quote price. Try again.", back_kb(u, "menu_rentals:home"))
             cost = apply_rental_markup(provider_cost)
             pending_orders[uid] = {
                 "type": "rental",
