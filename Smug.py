@@ -142,7 +142,7 @@ EMOJI_IDS = {
     "clock": "5902050947567194830",
     "block": "5292032112541574459",
     "info": "6028435952299413210",
-    "wave": "5990320664463019629",  # <-- Yahan apni ✋ premium emoji ID daal dena
+    "wave": "5990320664463019629",
 }
 
 FALLBACKS = {
@@ -201,6 +201,7 @@ _inflight_reqs: dict[str, asyncio.Task] = {}
 _user_locks: dict[int, asyncio.Lock] = {}
 _bad_log_chats: set[int] = set()
 log_queue: asyncio.Queue = asyncio.Queue(maxsize=500)
+MAINTENANCE_MODE = False
 
 
 def get_user_lock(uid: int) -> asyncio.Lock:
@@ -394,7 +395,11 @@ def save_user_session_bg(uid: int):
 
 
 async def load_user_sessions_mongo():
+    global MAINTENANCE_MODE
     try:
+        st_doc = await asyncio.to_thread(stats_col.find_one, {"_id": "global"})
+        if st_doc:
+            MAINTENANCE_MODE = bool(st_doc.get("maintenance", False))
         docs = await asyncio.to_thread(lambda: list(sessions_col.find({})))
         for d in docs:
             uid = d.get("_id")
@@ -802,6 +807,8 @@ async def probe_provider_health() -> dict:
 TEXTS = {
     "en": {
         "welcome": "Hy <b>{name}</b> {wave}\n\n{star} <b>Welcome to Smug Market!</b>\n\n{wallet} <b>Balance:</b> <code>${bal:.2f}</code>\n{anon} <b>Anonymous Mode:</b> <code>{anon_st}</code>\n\nChoose an option below:",
+        "maintenance_msg": "{warn} <b>Maintenance in Progress</b>\n\nSmug Market is currently under maintenance. Please wait <b>10 to 20 minutes</b> — the bot will restart shortly.",
+        "maintenance_plain": "Under maintenance. Please wait 10–20 minutes, the bot will restart shortly.",
         "onboard_lang": "{lang} <b>Select your language / Выберите язык</b>\n\nChoose your preferred language to continue:",
         "onboard_tos": (
             "{info} <b>Terms &amp; Conditions</b>\n\n"
@@ -817,25 +824,25 @@ TEXTS = {
             "{warn} <b>Save &amp; keep this key safe!</b> If you lose this Telegram account, you can use this key to transfer your balance and history.\n\n"
             "Tap <b>Done</b> when saved."
         ),
-        "btn_accept": "Accept",
-        "btn_done": "Done",
+        "btn_accept": "\u2003\u2003Accept\u2003\u2003",
+        "btn_done": "\u2003\u2003Done\u2003\u2003",
         "rentals_home_title": "{ton} <b>Rentals — Choose Category</b>",
         "rentals_cats_title": "{ton} <b>Gift Rentals — Categories</b> (Page <code>{page}/{total}</code>)",
-        "btn_all_gifts": "All Gifts",
-        "btn_next": "Next",
+        "btn_all_gifts": "\u2003\u2003All Gifts\u2003\u2003",
+        "btn_next": "\u2003Next\u2003",
         "btn_quote": "Quote",
         "my_rentals_title": "{clock} <b>My Gift Rentals ({state})</b>",
         "btn_extend": "Extend",
         "locked_msg": "{block} <b>You have been locked.</b>\nContact support.",
         "locked_plain": "You have been locked. Contact support.",
-        "btn_stars": "Stars", "btn_premium": "Premium", "btn_rentals": "Gift Rentals",
-        "btn_my_rentals": "My Rentals", "btn_wallet": "Wallet", "btn_lang": "Language",
-        "btn_support": "Support", "btn_donate": "Donate", "btn_settings": "Settings",
-        "btn_webapp": "Web App",
-        "btn_back": "Back", "btn_myself": "Myself", "btn_confirm": "Confirm",
-        "btn_reject": "Reject", "btn_cancel": "Cancel", "btn_deposit": "Deposit",
-        "btn_tonkeeper": "Tonkeeper", "btn_xrocket": "xRocket", "btn_rain": "Rain",
-        "btn_last_act": "Last Activity", "btn_block_users": "Block Users",
+        "btn_stars": "\u2003\u2003Stars\u2003\u2003", "btn_premium": "\u2003Premium\u2003", "btn_rentals": "\u2003Gift Rentals\u2003",
+        "btn_my_rentals": "\u2003My Rentals\u2003", "btn_wallet": "\u2003\u2003\u2003Wallet\u2003\u2003\u2003", "btn_lang": "\u2003Language\u2003",
+        "btn_support": "\u2003Support\u2003", "btn_donate": "\u2003\u2003Donate\u2003\u2003", "btn_settings": "\u2003Settings\u2003",
+        "btn_webapp": "\u2003\u2003\u2003Web App\u2003\u2003\u2003",
+        "btn_back": "\u2003\u2003Back\u2003\u2003", "btn_myself": "\u2003Myself\u2003", "btn_confirm": "\u2003Confirm\u2003",
+        "btn_reject": "\u2003Reject\u2003", "btn_cancel": "\u2003Cancel\u2003", "btn_deposit": "\u2003Deposit\u2003",
+        "btn_tonkeeper": "\u2003Tonkeeper\u2003", "btn_xrocket": "\u2003xRocket\u2003", "btn_rain": "\u2003\u2003Rain\u2003\u2003",
+        "btn_last_act": "\u2003Last Activity\u2003", "btn_block_users": "\u2003Block Users\u2003",
         "ask_stars_qty": "{star} <b>Buy Telegram Stars</b>\n\nEnter Stars quantity (<code>50</code>–<code>1000000</code>):",
         "invalid_stars": "{warn} Minimum <b>50 Stars</b> required. Enter a valid number:",
         "ask_recipient": "{star} <b>Recipient</b>\n\nEnter <b>@username</b> or tap <b>Myself</b>:",
@@ -859,6 +866,7 @@ TEXTS = {
             "{warn} <i>Transfers without Memo cannot be auto-credited!</i>"
         ),
         "xrocket_ask": "{rocket} <b>xRocket Deposit (USDT)</b>\n\n• <b>Min Deposit:</b> <code>$0.50</code> | <b>Fee:</b> <code>5%</code>\n\nEnter deposit amount in USD (e.g. <code>5</code>):",
+        "xrocket_invalid_num": "{warn} Please enter a valid number only (e.g. <code>5</code> or <code>10.5</code>):",
         "lang_menu": "{lang} <b>Select Language</b>",
         "lang_saved": "{confirm} Language updated to <b>English</b>.",
         "support_ask": "{support} <b>Support Ticket</b>\n\nWrite your message:",
@@ -880,6 +888,8 @@ TEXTS = {
     },
     "ru": {
         "welcome": "Привет <b>{name}</b> {wave}\n\n{star} <b>Добро пожаловать в Smug Market!</b>\n\n{wallet} <b>Баланс:</b> <code>${bal:.2f}</code>\n{anon} <b>Анонимный режим:</b> <code>{anon_st}</code>",
+        "maintenance_msg": "{warn} <b>Идут технические работы</b>\n\nПожалуйста, подождите <b>10–20 минут</b> — бот скоро перезапустится.",
+        "maintenance_plain": "Идут технические работы. Подождите 10–20 минут.",
         "onboard_lang": "{lang} <b>Выберите язык / Select your language</b>\n\nВыберите язык для продолжения:",
         "onboard_tos": (
             "{info} <b>Условия использования</b>\n\n"
@@ -937,6 +947,7 @@ TEXTS = {
             "{warn} <i>Без Memo перевод не зачислится автоматически!</i>"
         ),
         "xrocket_ask": "{rocket} <b>Пополнение xRocket (USDT)</b>\n\n• <b>Мин. депозит:</b> <code>$0.50</code> | <b>Комиссия:</b> <code>5%</code>\n\nВведите сумму в USD:",
+        "xrocket_invalid_num": "{warn} Введите только корректное число (например, <code>5</code> или <code>10.5</code>):",
         "lang_menu": "{lang} <b>Язык</b>",
         "lang_saved": "{confirm} Язык: <b>Русский</b>.",
         "support_ask": "{support} <b>Поддержка</b>",
@@ -1338,6 +1349,44 @@ async def provider_health_watcher():
 # ==========================================
 #     TELEGRAM MINI APP (RAILWAY AIOHTTP)
 # ==========================================
+MAINTENANCE_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Smug Market — Maintenance</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         background:#070b14; color:#e6f1ff; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif; padding:24px; text-align:center; }
+  .card { max-width:380px; width:100%; background:#0f172a; border:1px solid rgba(56,189,248,0.28);
+          border-radius:18px; padding:28px 22px; box-shadow:0 12px 35px rgba(0,0,0,0.45); }
+  .icon { font-size:44px; margin-bottom:12px; }
+  h1 { margin:0 0 10px; font-size:22px; color:#38bdf8; }
+  p { margin:0; font-size:15px; line-height:1.55; color:#cbd5e1; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon">🛠️</div>
+    <h1>Under Maintenance</h1>
+    <p>Smug Market is currently under maintenance.<br>Please wait <b>10 to 20 minutes</b> — the app will restart shortly.</p>
+  </div>
+</body>
+</html>"""
+
+
+@web.middleware
+async def maintenance_middleware(request: web.Request, handler):
+    if MAINTENANCE_MODE and request.path != "/health":
+        if request.path.startswith("/api/"):
+            return web.json_response(
+                {"ok": False, "maintenance": True, "error": "Under maintenance. Please wait 10–20 minutes, the bot will restart shortly."},
+                status=503,
+            )
+        return web.Response(text=MAINTENANCE_HTML, content_type="text/html", status=503)
+    return await handler(request)
+
+
 def verify_tg_init_data(init_data: str) -> dict | None:
     if not init_data:
         return None
@@ -1670,7 +1719,7 @@ async def web_use_login_key(request: web.Request):
 
 
 async def start_web_server():
-    app = web.Application()
+    app = web.Application(middlewares=[maintenance_middleware])
     app.router.add_get("/", web_index)
     app.router.add_get("/health", lambda r: web.Response(text="OK"))
     app.router.add_get("/api/me", web_me)
@@ -1697,9 +1746,19 @@ async def start_web_server():
 # ==========================================
 #                HANDLERS
 # ==========================================
+async def maintenance_cmd(client, message: Message):
+    global MAINTENANCE_MODE
+    MAINTENANCE_MODE = not MAINTENANCE_MODE
+    await asyncio.to_thread(stats_col.update_one, {"_id": "global"}, {"$set": {"maintenance": MAINTENANCE_MODE}}, True)
+    status = "ON" if MAINTENANCE_MODE else "OFF"
+    await send_ui(message.chat.id, f"{pe('confirm')} <b>Maintenance Mode is now {status}.</b>")
+
+
 async def start_cmd(client, message: Message):
     fu = message.from_user
     u = await get_user_async(fu.id, fu.first_name, extract_username_from_obj(fu))
+    if MAINTENANCE_MODE and fu.id not in OWNER_IDS:
+        return await send_ui(message.chat.id, t_u(u, "maintenance_msg"))
     user_states.pop(fu.id, None)
     save_user_session_bg(fu.id)
 
@@ -1722,6 +1781,12 @@ async def start_cmd(client, message: Message):
 async def inline_query_handler(client, iq: InlineQuery):
     fu = iq.from_user
     uid = fu.id
+    if MAINTENANCE_MODE and uid not in OWNER_IDS:
+        u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+        return await iq.answer(
+            [InlineQueryResultArticle(title="Under Maintenance", description="Please wait 10–20 minutes", input_message_content=InputTextMessageContent(t_u(u, "maintenance_msg")))],
+            cache_time=1, is_personal=True,
+        )
     q = (iq.query or "").strip()
     parts = q.split()
     if len(parts) < 2 or not parts[0].isdigit():
@@ -1955,6 +2020,8 @@ async def rain_cmd(client, message: Message):
         return
     uid = fu.id
     u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+    if MAINTENANCE_MODE and uid not in OWNER_IDS:
+        return await send_ui(message.chat.id, t_u(u, "maintenance_msg"))
     if u.get("locked"):
         return await send_ui(message.chat.id, t_u(u, "locked_msg"))
     parts = message.text.split()
@@ -2001,6 +2068,9 @@ async def rain_cmd(client, message: Message):
 
 
 async def chatlb_cmd(client, message: Message):
+    if MAINTENANCE_MODE and message.from_user and message.from_user.id not in OWNER_IDS:
+        u = await get_user_async(message.from_user.id, message.from_user.first_name, extract_username_from_obj(message.from_user))
+        return await send_ui(message.chat.id, t_u(u, "maintenance_msg"))
     top = await asyncio.to_thread(lambda: list(rain_lb_col.find({"chat_id": message.chat.id}).sort("total_stars", -1).limit(15)))
     if not top:
         return await send_ui(message.chat.id, f"{pe('lb')} <b>No rains in this chat yet!</b>")
@@ -2129,6 +2199,10 @@ async def cb_handler(client, cb: CallbackQuery):
     fu = cb.from_user
     uid = fu.id
     data = cb.data or ""
+
+    if MAINTENANCE_MODE and uid not in OWNER_IDS:
+        u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+        return answer_cb_fast(cb.id, t_u(u, "maintenance_plain"), show_alert=True)
 
     # --- INLINE STARS ORDER CONFIRMATION ---
     if data.startswith("inl_stars:"):
@@ -2311,9 +2385,9 @@ async def cb_handler(client, cb: CallbackQuery):
         is_ru = u.get("lang") == "ru"
         if cat == "home":
             kb = [
-                [btn("Подарки" if is_ru else "Gifts", callback_data="menu_rentals:gifts", style="primary", emoji_key="ton")],
-                [btn("Юзернеймы" if is_ru else "Usernames", callback_data="menu_rentals:usernames", style="primary", emoji_key="self"),
-                 btn("Номера" if is_ru else "Numbers", callback_data="menu_rentals:numbers", style="primary", emoji_key="info")],
+                [btn("Подарки" if is_ru else "\u2003\u2003Gifts\u2003\u2003", callback_data="menu_rentals:gifts", style="primary", emoji_key="ton")],
+                [btn("Юзернеймы" if is_ru else "\u2003Usernames\u2003", callback_data="menu_rentals:usernames", style="primary", emoji_key="self"),
+                 btn("Номера" if is_ru else "\u2003Numbers\u2003", callback_data="menu_rentals:numbers", style="primary", emoji_key="info")],
                 [btn(t_u(u, "btn_back"), callback_data="back_main", emoji_key="back")],
             ]
             return await edit_ui(chat_id, msg_id, t_u(u, "rentals_home_title"), kb)
@@ -2500,7 +2574,7 @@ async def cb_handler(client, cb: CallbackQuery):
     if data == "dep_ton":
         memo = f"DEP{uid}"
         tk_url = f"https://app.tonkeeper.com/transfer/{urllib.parse.quote(TON_DEPOSIT_ADDRESS)}?text={urllib.parse.quote(memo)}"
-        tk_lbl = "Открыть в Tonkeeper" if u.get("lang") == "ru" else "Open in Tonkeeper"
+        tk_lbl = "Открыть в Tonkeeper" if u.get("lang") == "ru" else "\u2003Open in Tonkeeper\u2003"
         kb = [[btn(tk_lbl, url=tk_url, style="success", emoji_key="ton")], [btn(t_u(u, "btn_back"), callback_data="menu_wallet", emoji_key="back")]]
         return await edit_ui(chat_id, msg_id, t_u(u, "ton_deposit", addr=TON_DEPOSIT_ADDRESS, memo=memo), kb)
     if data == "dep_xrocket":
@@ -2556,6 +2630,9 @@ async def cb_handler(client, cb: CallbackQuery):
 
 async def text_handler(client, message: Message):
     fu, uid = message.from_user, message.from_user.id
+    if MAINTENANCE_MODE and uid not in OWNER_IDS:
+        u = await get_user_async(uid, fu.first_name, extract_username_from_obj(fu))
+        return await send_ui(message.chat.id, t_u(u, "maintenance_msg"))
     st = user_states.get(uid)
     if not st:
         return
@@ -2693,14 +2770,18 @@ async def text_handler(client, message: Message):
         save_user_session_bg(uid)
         return await send_ui(message.chat.id, t_u(u, "rain_blocked", u=uname), back_kb(u, "set_rain"))
     if step == "XROCKET_AMT":
+        if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
+            user_states.pop(uid, None)
+            save_user_session_bg(uid)
+            return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
+        if not re.fullmatch(r"\d+(?:[.,]\d{1,2})?", txt):
+            return await send_ui(message.chat.id, t_u(u, "xrocket_invalid_num"), back_kb(u, "menu_wallet"))
+        amt = round(float(txt.replace(",", ".")), 2)
+        if amt < MIN_DEPOSIT_USD or amt > 5000:
+            return await send_ui(message.chat.id, f"{pe('warn')} Minimum deposit is <code>${MIN_DEPOSIT_USD:.2f}</code> (max <code>$5,000</code>).", back_kb(u, "menu_wallet"))
         user_states.pop(uid, None)
         save_user_session_bg(uid)
-        if not XROCKET_API_KEY or XROCKET_API_KEY.startswith("YAHAN_"):
-            return await send_ui(message.chat.id, f"{pe('warn')} xRocket API key not configured.", back_kb(u, "menu_wallet"))
         try:
-            amt = round(float(txt.replace(",", ".")), 2)
-            if amt < MIN_DEPOSIT_USD or amt > 5000:
-                return await send_ui(message.chat.id, f"{pe('warn')} Minimum deposit is <code>${MIN_DEPOSIT_USD:.2f}</code> (max <code>$5,000</code>).", back_kb(u, "menu_wallet"))
             net_usd = round(amt * (1.0 - DEPOSIT_FEE_PERCENT / 100.0), 2)
             session = await get_http_session()
             headers = {
@@ -2736,6 +2817,7 @@ async def text_handler(client, message: Message):
             return await send_ui(message.chat.id, f"{pe('reject')} xRocket Error: <code>{html.escape(str(e))}</code>", back_kb(u, "menu_wallet"))
 
 
+bot.add_handler(MessageHandler(maintenance_cmd, filters.command("maintenance") & filters.user(OWNER_IDS)))
 bot.add_handler(MessageHandler(start_cmd, filters.command("start") & filters.private))
 bot.add_handler(MessageHandler(stats_cmd, filters.command("stats") & filters.user(OWNER_IDS)))
 bot.add_handler(MessageHandler(lock_cmd, filters.command("lock") & filters.user(OWNER_IDS)))
@@ -2755,7 +2837,7 @@ bot.add_handler(InlineQueryHandler(inline_query_handler))
 bot.add_handler(CallbackQueryHandler(cb_handler))
 bot.add_handler(MessageHandler(
     text_handler,
-    filters.private & (filters.text | filters.photo) & ~filters.command(["start", "stats", "lock", "unlock", "broadcast", "checkorder", "refunds", "setbal", "apicheck", "rentals", "download"]),
+    filters.private & (filters.text | filters.photo) & ~filters.command(["start", "maintenance", "stats", "lock", "unlock", "broadcast", "checkorder", "refunds", "setbal", "apicheck", "rentals", "download"]),
 ))
 
 
